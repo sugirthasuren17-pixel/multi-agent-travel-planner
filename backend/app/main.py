@@ -7,7 +7,12 @@ app = FastAPI(title="Multi-Agent Travel Planner API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # the React dev server
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://stunning-fishstick-4j9x4rq6747phpv7-5173.app.github.dev",
+
+        ],  # the React dev server
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
