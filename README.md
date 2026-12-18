@@ -15,7 +15,7 @@ Work in progress. Currently on **Phase 1: architecture and setup**.
 - **Database:** SQLite (local) / PostgreSQL
 
 ## Roadmap
-- [ ] Phase 1: Architecture and environment setup
+- [x] Phase 1: Architecture and environment setup
 - [ ] Phase 2: Frontend and backend initialization
 - [ ] Phase 3: Individual agents
 - [ ] Phase 4: LangGraph orchestration
