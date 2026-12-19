@@ -1,12 +1,13 @@
 from datetime import date, timedelta
 
-import httpx
-
 from app.schemas.trip import DailyWeather, WeatherReport
+from app.services import cache, http
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 FORECAST_LIMIT_DAYS = 15
+FORECAST_TTL = 3600
+HISTORICAL_TTL = 30 * 86400
 
 WMO_CODES = {
     0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
@@ -72,6 +73,7 @@ def fetch_weather(destination: str, latitude: float, longitude: float, start: da
         source = "open-meteo-forecast"
         quality = "forecast"
         note = "Live forecast from Open-Meteo."
+        ttl = FORECAST_TTL
     else:
         years_back = 1
         while _shift_years(end, years_back) > today - timedelta(days=7):
@@ -85,9 +87,17 @@ def fetch_weather(destination: str, latitude: float, longitude: float, start: da
             f"Your dates are beyond the {FORECAST_LIMIT_DAYS}-day forecast range. "
             f"Showing actual weather from {query_start} to {query_end} as a typical-conditions estimate, not a forecast."
         )
+        ttl = HISTORICAL_TTL
 
-    response = httpx.get(
-        url,
+    cache_key = f"{latitude:.2f},{longitude:.2f},{start},{end},{quality}"
+    cached = cache.get("open-meteo", cache_key)
+    if cached is not cache.MISS:
+        report = WeatherReport.model_validate(cached)
+        report.destination = destination
+        return report
+
+    payload = http.request_json(
+        "GET", url, service="open-meteo",
         params={
             "latitude": latitude,
             "longitude": longitude,
@@ -96,10 +106,8 @@ def fetch_weather(destination: str, latitude: float, longitude: float, start: da
             "start_date": query_start.isoformat(),
             "end_date": query_end.isoformat(),
         },
-        timeout=20,
     )
-    response.raise_for_status()
-    daily = response.json()["daily"]
+    daily = payload["daily"]
 
     count = len(daily["time"])
     probabilities = daily.get("precipitation_probability_max", [None] * count)
@@ -123,7 +131,7 @@ def fetch_weather(destination: str, latitude: float, longitude: float, start: da
     mins = [d.temp_min_c for d in days if d.temp_min_c is not None]
     rains = [d.rain_mm for d in days if d.rain_mm is not None]
 
-    return WeatherReport(
+    report = WeatherReport(
         destination=destination,
         source=source,
         data_quality=quality,
@@ -135,3 +143,5 @@ def fetch_weather(destination: str, latitude: float, longitude: float, start: da
         rainy_days=len([d for d in days if d.rain_mm is not None and d.rain_mm >= 1]),
         risks=detect_risks(days),
     )
+    cache.put("open-meteo", cache_key, report.model_dump(mode="json"), ttl)
+    return report

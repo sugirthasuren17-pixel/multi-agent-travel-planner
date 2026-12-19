@@ -6,6 +6,7 @@ from app.schemas.trip import TransportOption, TransportResearch
 from app.services.geo import haversine_km
 from app.services.gemini import GeminiError, generate_structured
 from app.services.geocoding import geocode
+from app.services.routing import get_route
 
 NAME = "Transportation"
 
@@ -27,14 +28,19 @@ def transport_agent(state: TripState) -> dict:
     logs = [log_entry(NAME, "started", f"Comparing transport from {req.origin} to {dest.name}")]
 
     distance_text = "unknown"
+    road_route = None
     origin_geo = geocode(req.origin)
     if origin_geo and dest.latitude is not None and dest.longitude is not None:
         km = haversine_km(origin_geo["latitude"], origin_geo["longitude"], dest.latitude, dest.longitude)
-        distance_text = f"about {km:,.0f} km in a straight line (real coordinates from OpenStreetMap)"
+        road_route = get_route(origin_geo["latitude"], origin_geo["longitude"], dest.latitude, dest.longitude)
+        distance_text = (
+            f"about {km:,.0f} km in a straight line; by road about {road_route.distance_km:,.0f} km "
+            f"and {road_route.duration_hours:.1f} hours of driving ({road_route.data_quality}: {road_route.note})"
+        )
 
     prompt = f"""Origin: {req.origin}
 Destination: {dest.name}, {dest.country}
-Straight-line distance: {distance_text}
+Distance: {distance_text}
 Travel dates: {req.start_date} to {req.end_date} ({req.duration_days} days)
 Travellers: {req.travellers}
 Transport preference: {req.transport_pref}
@@ -57,12 +63,13 @@ Special requirements: {req.special_requirements or "none"}
             raise GeminiError("Gemini returned no transport options")
     except GeminiError as exc:
         logs.append(log_entry(NAME, "failed", f"Transport research unavailable: {exc}", "gemini", started))
-        return {"transport_options": [], "selected_transport_index": 0, "agent_log": logs}
+        return {"transport_options": [], "selected_transport_index": 0, "road_route": road_route, "agent_log": logs}
 
-    logs.append(log_entry(NAME, "completed", f"Compared {len(options)} option(s), best fit: {options[0].mode}", "gemini + openstreetmap", started))
+    logs.append(log_entry(NAME, "completed", f"Compared {len(options)} option(s), best fit: {options[0].mode}", "gemini + openstreetmap + osrm", started))
     return {
         "transport_options": options,
         "transport_notes": f"{research.reasoning} Local travel: {research.local_transport_advice}",
         "selected_transport_index": 0,
+        "road_route": road_route,
         "agent_log": logs,
     }

@@ -205,6 +205,24 @@ class CriticReport(BaseModel):
     summary: str
 
 
+# ---------- External data (Phase 5) ----------
+class RouteResult(BaseModel):
+    distance_km: float
+    duration_hours: float
+    source: str  # "osrm" or "straight-line-estimate"
+    data_quality: str  # "routed" or "estimate"
+    note: str
+
+
+class Place(BaseModel):
+    name: str
+    category: str
+    latitude: float
+    longitude: float
+    source: str = "openstreetmap-overpass"
+    data_quality: str = "osm_community_data"  # exists in OpenStreetMap; no prices or availability
+
+
 # ---------- Agent log ----------
 class AgentLogEntry(BaseModel):
     agent: str

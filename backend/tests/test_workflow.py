@@ -12,6 +12,8 @@ from app.schemas.trip import (
     DaySuggestion,
     Destination,
     ItineraryPlan,
+    Place,
+    RouteResult,
     StayResearch,
     StaySuggestion,
     TransportResearch,
@@ -91,12 +93,21 @@ def good_plan():
     return ItineraryPlan(days=days, notes="cheap plan")
 
 
+def fake_places_lookup(state):
+    places = {
+        "attractions": [Place(name="Eravikulam National Park", category="attraction", latitude=10.2, longitude=77.0)],
+        "lodging": [Place(name="Tea Valley Inn", category="hotel", latitude=10.1, longitude=77.1)],
+    }
+    return {"places": places, "agent_log": [log_entry("Places Lookup", "completed", "fake")]}
+
+
 class FakeGemini:
     """Pretends to be Gemini. `fixes_when_asked=False` makes the itinerary agent ignore Critic feedback."""
 
     def __init__(self, fixes_when_asked=True):
         self.fixes = fixes_when_asked
         self.itinerary_calls = 0
+        self.itinerary_prompts = []
 
     def __call__(self, prompt, schema, system=None, retries=3):
         if schema is TransportResearch:
@@ -113,6 +124,7 @@ class FakeGemini:
             )
         if schema is ItineraryPlan:
             self.itinerary_calls += 1
+            self.itinerary_prompts.append(prompt)
             asked = "Critic feedback" in prompt
             return good_plan() if (asked and self.fixes) else bad_plan()
         raise AssertionError(f"unexpected schema {schema}")
@@ -124,9 +136,14 @@ def run(monkeypatch):
         fake = fake_gemini or FakeGemini()
         monkeypatch.setattr(workflow, "destination_agent", destination)
         monkeypatch.setattr(workflow, "weather_agent", fake_weather_agent)
+        monkeypatch.setattr(workflow, "places_lookup", fake_places_lookup)
         for module in (transport, accommodation, itinerary):
             monkeypatch.setattr(module, "generate_structured", fake)
         monkeypatch.setattr(transport, "geocode", lambda q: {"latitude": 13.08, "longitude": 80.27, "display_name": q})
+        monkeypatch.setattr(
+            transport, "get_route",
+            lambda *a: RouteResult(distance_km=480, duration_hours=8.5, source="osrm", data_quality="routed", note="fake"),
+        )
         graph = workflow.build_graph()
         state = graph.invoke(
             {"request": request, "agent_log": [], "revision_count": 0, "feedback": {}},
@@ -197,3 +214,10 @@ def test_parallel_agents_both_run_once_before_itinerary(run):
     assert names.count("Accommodation") == 1
     assert names.index("Transportation") < names.index("Itinerary Planning")
     assert names.index("Accommodation") < names.index("Itinerary Planning")
+
+
+def test_real_places_and_road_route_reach_the_agents(run):
+    state, fake = run(make_request())
+    assert "Eravikulam National Park" in fake.itinerary_prompts[0]
+    assert state["places"]["lodging"][0].name == "Tea Valley Inn"
+    assert state["road_route"].source == "osrm"

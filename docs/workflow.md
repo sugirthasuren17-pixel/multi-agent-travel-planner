@@ -14,6 +14,7 @@ graph TD;
 	destination_agent(destination_agent)
 	weather_agent(weather_agent)
 	select_destination(select_destination)
+	places_lookup(places_lookup)
 	transport_agent(transport_agent)
 	accommodation_agent(accommodation_agent)
 	itinerary_agent(itinerary_agent)
@@ -32,8 +33,9 @@ graph TD;
 	destination_agent -.-> weather_agent;
 	itinerary_agent --> budget_agent;
 	orchestrator --> destination_agent;
-	select_destination --> accommodation_agent;
-	select_destination --> transport_agent;
+	places_lookup --> accommodation_agent;
+	places_lookup --> transport_agent;
+	select_destination --> places_lookup;
 	transport_agent --> itinerary_agent;
 	weather_agent --> select_destination;
 	finalize --> __end__;

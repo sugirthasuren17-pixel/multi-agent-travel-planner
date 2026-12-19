@@ -1,11 +1,10 @@
 import time
 
-import httpx
-
 from app.agents.common import log_entry
 from app.graph.state import TripState
 from app.schemas.trip import TripRequest, WeatherAdvice, WeatherReport
 from app.services.gemini import GeminiError, generate_structured
+from app.services.http import ServiceError
 from app.services.weather import fetch_weather
 
 NAME = "Weather Intelligence"
@@ -45,7 +44,7 @@ def weather_agent(state: TripState) -> dict:
         logs.append(log_entry(NAME, "started", f"Fetching weather for {dest.name}"))
         try:
             report = fetch_weather(dest.name, dest.latitude, dest.longitude, req.start_date, req.end_date)
-        except (httpx.HTTPError, KeyError, ValueError, IndexError) as exc:
+        except (ServiceError, KeyError, ValueError, IndexError) as exc:
             logs.append(log_entry(NAME, "failed", f"Weather data unavailable for {dest.name}: {exc}", "open-meteo", started))
             continue
 

@@ -19,7 +19,7 @@ Work in progress. Currently on **Phase 1: architecture and setup**.
 - [x] Phase 2: Frontend and backend initialization
 - [x] Phase 3: Individual agents
 - [x] Phase 4: LangGraph orchestration
-- [ ] Phase 5: External API integration
+- [x] Phase 5: External API integration
 - [ ] Phase 6: Budget and itinerary optimization
 - [ ] Phase 7: Maps and routing
 - [ ] Phase 8: Advanced AI features

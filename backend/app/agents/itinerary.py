@@ -51,6 +51,9 @@ def itinerary_agent(state: TripState) -> dict:
         if w:
             weather_lines.append(f"Day {day_index + 1} ({day}): {w.condition}, high {w.temp_max_c}°C, rain {w.rain_mm} mm")
 
+    real = [p.name for p in state.get("places", {}).get("attractions", [])][:15]
+    places_line = ", ".join(real) if real else "none available"
+
     arrival = f"{transports[0].duration_hours:.1f} hours travel by {transports[0].mode}" if transports else "unknown travel time"
     prompt = f"""Destination: {dest.name}, {dest.country}
 Days: {req.duration_days} (starting {req.start_date})
@@ -60,6 +63,7 @@ Special requirements: {req.special_requirements or "none"}
 Arrival: {arrival} each way
 Top attractions: {", ".join(dest.top_attractions) or "none listed"}
 Lesser-known attractions: {", ".join(dest.hidden_gems) or "none listed"}
+Real places near the destination (from OpenStreetMap, prefer these when relevant, never invent attractions): {places_line}
 Weather by day:
 {chr(10).join(weather_lines) or "not available"}
 

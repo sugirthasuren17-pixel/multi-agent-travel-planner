@@ -8,6 +8,8 @@ from app.schemas.trip import (
     Destination,
     ItineraryDay,
     PlanStep,
+    Place,
+    RouteResult,
     StayOption,
     TransportOption,
     TripRequest,
@@ -26,6 +28,8 @@ class TripState(TypedDict, total=False):
     research_reasoning: str
     weather: list[WeatherReport]
     selected_destination: Destination
+    places: dict[str, list[Place]]  # real OpenStreetMap places: attractions, lodging
+    road_route: RouteResult | None
 
     # Transport + Accommodation
     transport_options: list[TransportOption]

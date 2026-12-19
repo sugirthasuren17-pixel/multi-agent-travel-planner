@@ -5,6 +5,7 @@ from app.agents.budget import budget_agent
 from app.agents.critic import critic_agent
 from app.agents.destination import destination_agent
 from app.agents.itinerary import itinerary_agent
+from app.agents.places import places_lookup
 from app.agents.orchestrator import orchestrator_finalize, orchestrator_plan, orchestrator_select
 from app.agents.transport import transport_agent
 from app.agents.weather import weather_agent
@@ -30,6 +31,7 @@ def build_graph():
     g.add_node("destination_agent", destination_agent)
     g.add_node("weather_agent", weather_agent)
     g.add_node("select_destination", orchestrator_select)
+    g.add_node("places_lookup", places_lookup)
     g.add_node("transport_agent", transport_agent)
     g.add_node("accommodation_agent", accommodation_agent)
     g.add_node("itinerary_agent", itinerary_agent)
@@ -43,8 +45,9 @@ def build_graph():
     g.add_edge("weather_agent", "select_destination")
 
     # Transport and accommodation run in parallel, then both feed the itinerary.
-    g.add_edge("select_destination", "transport_agent")
-    g.add_edge("select_destination", "accommodation_agent")
+    g.add_edge("select_destination", "places_lookup")
+    g.add_edge("places_lookup", "transport_agent")
+    g.add_edge("places_lookup", "accommodation_agent")
     g.add_edge("transport_agent", "itinerary_agent")
     g.add_edge("accommodation_agent", "itinerary_agent")
 
