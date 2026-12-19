@@ -30,7 +30,7 @@ class TripRequest(BaseModel):
         return (self.end_date - self.start_date).days + 1
 
 
-# ---------- What Gemini returns (structured output) ----------
+# ---------- Destination research (Phase 3) ----------
 class DestinationSuggestion(BaseModel):
     name: str
     country: str
@@ -49,19 +49,19 @@ class DestinationResearch(BaseModel):
     reasoning: str
 
 
-class WeatherAdvice(BaseModel):
-    summary: str
-    indoor_alternatives: list[str]
-    packing_tips: list[str]
-
-
-# ---------- What we keep in the shared state ----------
 class Destination(DestinationSuggestion):
     latitude: float | None = None
     longitude: float | None = None
     display_name: str | None = None
     geocode_source: str = "none"
     data_quality: str = "ai_estimate"
+
+
+# ---------- Weather (Phase 3) ----------
+class WeatherAdvice(BaseModel):
+    summary: str
+    indoor_alternatives: list[str]
+    packing_tips: list[str]
 
 
 class DailyWeather(BaseModel):
@@ -88,6 +88,124 @@ class WeatherReport(BaseModel):
     advice: WeatherAdvice | None = None
 
 
+# ---------- Orchestrator (Phase 4) ----------
+class PlanStep(BaseModel):
+    agent: str
+    task: str
+
+
+# ---------- Transport (Phase 4) ----------
+class TransportSuggestion(BaseModel):
+    mode: str
+    description: str
+    duration_hours: float
+    cost_per_person_round_trip: float
+    pros: list[str]
+    cons: list[str]
+
+
+class TransportResearch(BaseModel):
+    options: list[TransportSuggestion]
+    local_transport_advice: str
+    reasoning: str
+
+
+class TransportOption(TransportSuggestion):
+    data_quality: str = "ai_estimate"
+
+
+# ---------- Accommodation (Phase 4) ----------
+class StaySuggestion(BaseModel):
+    stay_type: str
+    area: str
+    why: str
+    price_per_room_per_night: float
+    amenities: list[str]
+    pros: list[str]
+    cons: list[str]
+
+
+class StayResearch(BaseModel):
+    options: list[StaySuggestion]
+    reasoning: str
+
+
+class StayOption(StaySuggestion):
+    data_quality: str = "ai_estimate"
+    availability: str = "not_checked"
+
+
+# ---------- Itinerary (Phase 4) ----------
+class ActivitySuggestion(BaseModel):
+    time_slot: str  # morning | afternoon | evening
+    title: str
+    description: str
+    duration_hours: float
+    cost_per_person: float
+    travel_minutes_from_previous: int
+    indoor: bool
+    tags: list[str]
+
+
+class DaySuggestion(BaseModel):
+    day_number: int
+    theme: str
+    activities: list[ActivitySuggestion]
+    food_cost_per_person: float
+    local_transport_cost_total: float
+
+
+class ItineraryPlan(BaseModel):
+    days: list[DaySuggestion]
+    notes: str
+
+
+class ItineraryDay(DaySuggestion):
+    day_date: date
+    weather_note: str = ""
+
+
+# ---------- Budget (Phase 4) ----------
+class BudgetBreakdown(BaseModel):
+    currency: str
+    total_budget: float
+    transport: float
+    accommodation: float
+    food: float
+    activities: float
+    local_transport: float
+    miscellaneous: float
+    total_estimated: float
+    remaining: float
+    over_budget: bool
+    nights: int
+    rooms: int
+    selected_transport_index: int
+    selected_stay_index: int
+    optimisations: list[str] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
+    incomplete: list[str] = Field(default_factory=list)
+    data_quality: str = "ai_estimate"
+
+
+# ---------- Critic (Phase 4) ----------
+class CriticIssue(BaseModel):
+    severity: str  # error | warning
+    category: str  # schedule | budget | weather | preferences | transport | data
+    message: str
+    target_agent: str  # transport | accommodation | itinerary | user
+    fixable: bool = True
+
+
+class CriticReport(BaseModel):
+    approved: bool
+    issues: list[CriticIssue]
+    checks_run: int
+    revision: int
+    summary: str
+
+
+# ---------- Agent log ----------
 class AgentLogEntry(BaseModel):
     agent: str
     status: str  # started | completed | fallback | failed

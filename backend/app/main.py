@@ -2,9 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.dev import router as dev_router
+from app.api.trips import router as trips_router
 from app.config import settings
 
-app = FastAPI(title="Multi-Agent Travel Planner API", version="0.1.0")
+app = FastAPI(title="Multi-Agent Travel Planner API", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -13,6 +14,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(trips_router)
 
 # Test endpoints exist only in development.
 if settings.app_env == "development":
