@@ -17,7 +17,7 @@ Work in progress. Currently on **Phase 1: architecture and setup**.
 ## Roadmap
 - [x] Phase 1: Architecture and environment setup
 - [x] Phase 2: Frontend and backend initialization
-- [ ] Phase 3: Individual agents
+- [x] Phase 3: Individual agents
 - [ ] Phase 4: LangGraph orchestration
 - [ ] Phase 5: External API integration
 - [ ] Phase 6: Budget and itinerary optimization
