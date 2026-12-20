@@ -89,11 +89,13 @@ def critic_agent(state: TripState) -> dict:
     if budget is None:
         issues.append(CriticIssue(severity="warning", category="data", target_agent="user", fixable=False, message="The budget could not be calculated."))
     else:
-        if budget.incomplete:
-            issues.append(CriticIssue(
-                severity="warning", category="data", target_agent="user", fixable=False,
-                message=f"Some data was unavailable ({', '.join(budget.incomplete)}), so the budget is incomplete.",
-            ))
+        for missing in budget.incomplete:
+            if missing in ("transport", "accommodation"):
+                # Usually a temporary AI outage, so the agent is asked to try again.
+                issues.append(CriticIssue(
+                    severity="error", category="data", target_agent=missing,
+                    message=f"{missing.title()} options are missing (the AI service probably failed). Research them again.",
+                ))
         if budget.over_budget:
             fixed = budget.transport + budget.accommodation
             current_flex = budget.food + budget.activities + budget.local_transport

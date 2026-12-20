@@ -23,7 +23,8 @@ def after_critic(state: TripState) -> str:
     return state["next_step"]
 
 
-def build_graph():
+def build_graph(entry: str = "orchestrator"):
+    """`entry` lets a replan start part-way through (for example at the budget step)."""
     # Node names must differ from state keys, which is why agents end in "_agent".
     g = StateGraph(TripState)
 
@@ -39,7 +40,7 @@ def build_graph():
     g.add_node("critic_agent", critic_agent)
     g.add_node("finalize", orchestrator_finalize)
 
-    g.add_edge(START, "orchestrator")
+    g.add_edge(START, entry)
     g.add_edge("orchestrator", "destination_agent")
     g.add_conditional_edges("destination_agent", after_destination, ["weather_agent", "finalize"])
     g.add_edge("weather_agent", "select_destination")

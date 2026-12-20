@@ -4,6 +4,7 @@ from app.agents.common import log_entry
 from app.graph.state import TripState
 from app.schemas.trip import BudgetBreakdown
 from app.services.budget_math import MISC_RATE, nights, rooms, stay_cost, transport_cost
+from app.services.scenarios import build_scenarios, daily_costs, top_costs, what_if_savings
 
 NAME = "Budget Optimization"
 
@@ -110,6 +111,10 @@ def budget_agent(state: TripState) -> dict:
         optimisations=optimisations,
         suggestions=suggestions,
         incomplete=incomplete,
+        daily_costs=daily_costs(req, days),
+        top_costs=top_costs(req, chosen_t, chosen_s, days),
+        alternatives=build_scenarios(req, transports, stays, flexible, ti or 0, sj or 0),
+        what_if=what_if_savings(req, transports, stays, ti or 0, sj or 0, flexible),
     )
 
     note = f"Estimated {budget.total_estimated:,.0f} of {req.budget:,.0f} {req.currency}"

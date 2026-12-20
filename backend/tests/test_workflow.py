@@ -6,6 +6,7 @@ import pytest
 from app.agents import accommodation, itinerary, transport
 from app.agents.common import log_entry
 from app.graph import workflow
+from app.services.gemini import GeminiError
 from app.schemas.trip import (
     ActivitySuggestion,
     DailyWeather,
@@ -104,13 +105,18 @@ def fake_places_lookup(state):
 class FakeGemini:
     """Pretends to be Gemini. `fixes_when_asked=False` makes the itinerary agent ignore Critic feedback."""
 
-    def __init__(self, fixes_when_asked=True):
+    def __init__(self, fixes_when_asked=True, transport_failures=0):
         self.fixes = fixes_when_asked
+        self.transport_failures = transport_failures  # how many times transport research fails before working
+        self.transport_calls = 0
         self.itinerary_calls = 0
         self.itinerary_prompts = []
 
     def __call__(self, prompt, schema, system=None, retries=3):
         if schema is TransportResearch:
+            self.transport_calls += 1
+            if self.transport_calls <= self.transport_failures:
+                raise GeminiError("503 UNAVAILABLE: model is overloaded")
             options = [("Flight", 8, 9000), ("Train", 9, 4000), ("Bus", 11, 3000)]
             return TransportResearch(
                 options=[TransportSuggestion(mode=m, description="x", duration_hours=h, cost_per_person_round_trip=c, pros=[], cons=[]) for m, h, c in options],
@@ -221,3 +227,20 @@ def test_real_places_and_road_route_reach_the_agents(run):
     assert "Eravikulam National Park" in fake.itinerary_prompts[0]
     assert state["places"]["lodging"][0].name == "Tea Valley Inn"
     assert state["road_route"].source == "osrm"
+
+
+def test_critic_retries_transport_after_a_temporary_ai_failure(run):
+    state, fake = run(make_request(), FakeGemini(transport_failures=1))
+    transport_logs = [e for e in state["agent_log"] if e.agent == "Transportation"]
+    assert any(e.status == "failed" for e in transport_logs)  # the outage really happened
+    assert any(e.status == "completed" for e in transport_logs)  # and the agent was asked again
+    assert state["budget"].incomplete == []
+    assert state["budget"].transport > 0
+    assert state["final_status"] == "approved"
+
+
+def test_plan_is_not_approved_when_transport_never_recovers(run):
+    state, fake = run(make_request(), FakeGemini(transport_failures=99))
+    assert state["final_status"] == "needs_attention"
+    assert state["revision_count"] == 2
+    assert any("Transport options are missing" in m for m in state["summary"]["open_issues"])

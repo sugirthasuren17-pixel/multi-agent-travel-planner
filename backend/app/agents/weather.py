@@ -1,4 +1,5 @@
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from app.agents.common import log_entry
 from app.graph.state import TripState
@@ -29,11 +30,20 @@ Traveller interests: {", ".join(req.interests) or "none specified"}
 Give a 2-sentence summary, 3 indoor or alternative activities, and 3 packing tips."""
 
 
+def _write_advice(report: WeatherReport, req: TripRequest):
+    try:
+        return generate_structured(_advice_prompt(report, req), WeatherAdvice, system=SYSTEM), None
+    except GeminiError as exc:
+        return None, exc
+
+
 def weather_agent(state: TripState) -> dict:
     req = state["request"]
     reports: list[WeatherReport] = []
+    fetch_times: list[float] = []
     logs = []
 
+    # Step 1: real weather data for every destination (fast, cached)
     for dest in state.get("destinations", []):
         started = time.monotonic()
 
@@ -43,22 +53,26 @@ def weather_agent(state: TripState) -> dict:
 
         logs.append(log_entry(NAME, "started", f"Fetching weather for {dest.name}"))
         try:
-            report = fetch_weather(dest.name, dest.latitude, dest.longitude, req.start_date, req.end_date)
+            reports.append(fetch_weather(dest.name, dest.latitude, dest.longitude, req.start_date, req.end_date))
+            fetch_times.append(started)
         except (ServiceError, KeyError, ValueError, IndexError) as exc:
             logs.append(log_entry(NAME, "failed", f"Weather data unavailable for {dest.name}: {exc}", "open-meteo", started))
-            continue
 
-        try:
-            report.advice = generate_structured(_advice_prompt(report, req), WeatherAdvice, system=SYSTEM)
-            logs.append(log_entry(NAME, "completed", f"{dest.name}: {report.data_quality}, {len(report.risks)} risk(s) flagged", report.source, started))
-        except GeminiError:
-            report.advice = WeatherAdvice(
-                summary="AI weather advice is unavailable. See the data and risk flags above.",
-                indoor_alternatives=[],
-                packing_tips=[],
-            )
-            logs.append(log_entry(NAME, "fallback", f"{dest.name}: weather data OK, AI advice unavailable", report.source, started))
+    # Step 2: AI advice for all destinations at the same time, so slow AI replies overlap
+    if reports:
+        with ThreadPoolExecutor(max_workers=min(3, len(reports))) as pool:
+            results = list(pool.map(lambda r: _write_advice(r, req), reports))
 
-        reports.append(report)
+        for report, started, (advice, error) in zip(reports, fetch_times, results):
+            if advice is not None:
+                report.advice = advice
+                logs.append(log_entry(NAME, "completed", f"{report.destination}: {report.data_quality}, {len(report.risks)} risk(s) flagged", report.source, started))
+            else:
+                report.advice = WeatherAdvice(
+                    summary="AI weather advice is unavailable. See the data and risk flags above.",
+                    indoor_alternatives=[],
+                    packing_tips=[],
+                )
+                logs.append(log_entry(NAME, "fallback", f"{report.destination}: weather data OK, AI advice unavailable", report.source, started))
 
     return {"weather": reports, "agent_log": logs}

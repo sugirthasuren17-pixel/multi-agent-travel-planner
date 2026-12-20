@@ -17,7 +17,9 @@ _client: genai.Client | None = None
 _lock = threading.Lock()
 _last_call = 0.0
 _sleep = time.sleep
+_thinking_disabled = False  # set if the model rejects the thinking setting
 CACHE_TTL = 24 * 3600
+BACKOFF_SECONDS = (3.0, 10.0, 25.0)  # overloaded models (503) need more than a couple of seconds
 
 
 class GeminiError(Exception):
@@ -58,6 +60,9 @@ def _skip_model(exc: Exception) -> bool:
 
 
 def _call(model: str, prompt: str, schema: type[T], system: str | None) -> T:
+    options: dict = {}
+    if settings.gemini_thinking_budget is not None and not _thinking_disabled:
+        options["thinking_config"] = types.ThinkingConfig(thinking_budget=settings.gemini_thinking_budget)
     response = _get_client().models.generate_content(
         model=model,
         contents=prompt,
@@ -66,6 +71,7 @@ def _call(model: str, prompt: str, schema: type[T], system: str | None) -> T:
             response_mime_type="application/json",
             response_schema=schema,
             temperature=0.4,
+            **options,
         ),
     )
     if isinstance(response.parsed, schema):
@@ -73,9 +79,10 @@ def _call(model: str, prompt: str, schema: type[T], system: str | None) -> T:
     return schema.model_validate_json(response.text)  # validates malformed output
 
 
-def generate_structured(prompt: str, schema: type[T], system: str | None = None, retries: int = 3) -> T:
+def generate_structured(prompt: str, schema: type[T], system: str | None = None, retries: int = 4) -> T:
     """Ask Gemini for JSON that must match a Pydantic model.
     Paced, retried with Gemini's own suggested delay, and falls back to a second model."""
+    global _thinking_disabled
     if not settings.gemini_api_key:
         raise GeminiError("GEMINI_API_KEY is not set")
 
@@ -100,9 +107,12 @@ def generate_structured(prompt: str, schema: type[T], system: str | None = None,
                 cache.bump("gemini", "error")
                 if _skip_model(exc):
                     break  # go straight to the next model
+                if "thinking" in str(exc).lower() and not _thinking_disabled:
+                    _thinking_disabled = True  # this model does not accept the setting, so stop sending it
+                    continue
                 if attempt < retries:
                     cache.bump("gemini", "retry")
-                    _sleep(_retry_delay(exc) or 2**attempt)
+                    _sleep(_retry_delay(exc) or BACKOFF_SECONDS[min(attempt - 1, len(BACKOFF_SECONDS) - 1)])
                 continue
             if settings.gemini_cache_enabled:
                 cache.put("gemini", key, result.model_dump(mode="json"), CACHE_TTL)

@@ -265,3 +265,83 @@ def test_gemini_requires_api_key(monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "")
     with pytest.raises(gemini.GeminiError, match="not set"):
         gemini.generate_structured("p", Reply)
+
+
+# ---------- places: several servers, one combined request ----------
+def _overpass_payload():
+    return {"elements": [
+        {"type": "node", "lat": 10.1, "lon": 77.0, "tags": {"name": "Tea Museum", "tourism": "museum"}},
+        {"type": "node", "lat": 10.2, "lon": 77.1, "tags": {"name": "Tea Valley Inn", "tourism": "hotel"}},
+        {"type": "way", "center": {"lat": 10.3, "lon": 77.2}, "tags": {"name": "Hill Hostel", "tourism": "hostel"}},
+    ]}
+
+
+def test_places_tries_the_next_server_when_one_is_down(monkeypatch):
+    monkeypatch.setattr(settings, "overpass_urls", "https://one.test/api,https://two.test/api")
+
+    def handler(request):
+        return httpx.Response(502) if request.url.host == "one.test" else httpx.Response(200, json=_overpass_payload())
+
+    calls = fake_network(monkeypatch, handler)
+    result = places.find_all_places(10.0, 77.0)
+    assert [p.name for p in result["attractions"]] == ["Tea Museum"]
+    assert [p.name for p in result["lodging"]] == ["Tea Valley Inn", "Hill Hostel"]  # both kinds, one request
+    assert {c.url.host for c in calls} == {"one.test", "two.test"}
+    assert sum(c.url.host == "two.test" for c in calls) == 1
+
+
+def test_places_query_asks_for_both_kinds_and_avoids_slow_relations():
+    query = places._build_query(10.0, 77.0, 8000, 25)
+    assert "tourism" in query and "museum" in query and "hotel" in query
+    assert "relation" not in query and "nwr" not in query
+
+
+def test_places_remembers_that_every_server_failed(monkeypatch):
+    monkeypatch.setattr(settings, "overpass_urls", "https://one.test/api,https://two.test/api")
+    calls = fake_network(monkeypatch, lambda r: httpx.Response(504))
+    with pytest.raises(ServiceError, match="all 2 server"):
+        places.find_all_places(10.0, 77.0)
+    attempts = len(calls)
+    with pytest.raises(ServiceError, match="skipping"):
+        places.find_all_places(10.0, 77.0)
+    assert len(calls) == attempts  # no network time wasted the second time
+
+
+# ---------- gemini: backoff and thinking ----------
+def test_gemini_waits_longer_after_an_overload_error(monkeypatch, isolated):
+    attempts = iter([Exception("503 UNAVAILABLE high demand"), Exception("503 UNAVAILABLE"), Reply(text="ok")])
+
+    def fake_call(model, prompt, schema, system):
+        item = next(attempts)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(gemini, "_call", fake_call)
+    assert gemini.generate_structured("p", Reply).text == "ok"
+    assert isolated == [3.0, 10.0]
+
+
+def test_gemini_stops_sending_the_thinking_setting_if_the_model_rejects_it(monkeypatch, isolated):
+    monkeypatch.setattr(gemini, "_thinking_disabled", False)
+    attempts = iter([Exception("400 INVALID_ARGUMENT: thinking_budget is not supported"), Reply(text="ok")])
+
+    def fake_call(model, prompt, schema, system):
+        item = next(attempts)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(gemini, "_call", fake_call)
+    assert gemini.generate_structured("p", Reply).text == "ok"
+    assert gemini._thinking_disabled is True
+    assert isolated == []  # retried straight away, no waiting
+    monkeypatch.setattr(gemini, "_thinking_disabled", False)
+
+
+def test_blank_optional_settings_do_not_crash(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("GEMINI_THINKING_BUDGET", "")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "")
+    assert Settings().gemini_thinking_budget is None

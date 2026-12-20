@@ -160,12 +160,46 @@ class ItineraryPlan(BaseModel):
     notes: str
 
 
+class Activity(ActivitySuggestion):
+    """An activity in the final plan. Coordinates exist only when it matches a real OpenStreetMap place."""
+
+    latitude: float | None = None
+    longitude: float | None = None
+    place_name: str | None = None  # the matched real place
+    travel_source: str = "ai_estimate"  # or "computed-from-osm-coordinates"
+
+
 class ItineraryDay(DaySuggestion):
+    activities: list[Activity]
     day_date: date
     weather_note: str = ""
 
 
-# ---------- Budget (Phase 4) ----------
+# ---------- Budget (Phase 4, extended in Phase 6) ----------
+class DayCost(BaseModel):
+    day_number: int
+    activities: float
+    food: float
+    local_transport: float
+    total: float
+
+
+class CostItem(BaseModel):
+    label: str
+    category: str
+    amount: float
+
+
+class PlanScenario(BaseModel):
+    label: str  # Budget, Balanced, Comfort (merged when options coincide)
+    transport_mode: str
+    stay_type: str
+    total_estimated: float
+    fits_budget: bool
+    difference_vs_selected: float
+    note: str
+
+
 class BudgetBreakdown(BaseModel):
     currency: str
     total_budget: float
@@ -185,6 +219,10 @@ class BudgetBreakdown(BaseModel):
     optimisations: list[str] = Field(default_factory=list)
     suggestions: list[str] = Field(default_factory=list)
     incomplete: list[str] = Field(default_factory=list)
+    daily_costs: list[DayCost] = Field(default_factory=list)
+    top_costs: list[CostItem] = Field(default_factory=list)
+    alternatives: list[PlanScenario] = Field(default_factory=list)
+    what_if: list[str] = Field(default_factory=list)
     data_quality: str = "ai_estimate"
 
 

@@ -1,3 +1,4 @@
+import re
 import time
 
 from app.agents.common import log_entry
@@ -11,11 +12,25 @@ NAME = "Destination Research"
 SYSTEM = """You are the Destination Research Agent in a multi-agent travel planning system.
 Recommend realistic destinations for the traveller's request.
 Rules:
+- Each suggestion name must be ONE single place: a city, town or region. Never combine places with "and", "&" or "/".
 - Only suggest places realistically reachable from the origin within the budget and trip length.
 - Include hidden gems (lesser-known attractions) for every destination.
 - All costs are rough estimates from general knowledge, not live prices. Use the traveller's currency.
 - Be honest about drawbacks. Never oversell.
 - suitability_score runs from 1 (poor fit) to 10 (excellent fit)."""
+
+
+def geocode_candidates(name: str, country: str) -> list[str]:
+    """Search phrases to try, from most to least exact. Handles names like 'Mysuru (Mysore)' or 'A and B'."""
+    suffix = "" if country in ("", "Unknown") else f", {country}"
+    base = re.sub(r"\s*\(.*?\)", "", name).strip()
+    variants = [name, base, *re.findall(r"\((.*?)\)", name)]
+    variants += [part.strip() for part in re.split(r"\s+and\s+|\s*&\s*|\s*/\s*|,", base)]
+    seen: list[str] = []
+    for v in variants:
+        if v and f"{v}{suffix}" not in seen:
+            seen.append(f"{v}{suffix}")
+    return seen
 
 
 def _build_prompt(req: TripRequest) -> str:
@@ -84,8 +99,13 @@ def destination_agent(state: TripState) -> dict:
         dest = Destination(**suggestion.model_dump(), data_quality=quality)
         dest.suitability_score = max(0, min(10, dest.suitability_score))  # guard against bad AI values
 
-        query = f"{suggestion.name}, {suggestion.country}" if suggestion.country != "Unknown" else suggestion.name
-        geo = geocode(query)
+        geo = None
+        for query in geocode_candidates(suggestion.name, suggestion.country):
+            geo = geocode(query)
+            if geo:
+                if query != geocode_candidates(suggestion.name, suggestion.country)[0]:
+                    logs.append(log_entry(NAME, "fallback", f"Used '{query}' to locate {suggestion.name}", "nominatim"))
+                break
         if geo:
             dest.latitude = geo["latitude"]
             dest.longitude = geo["longitude"]
