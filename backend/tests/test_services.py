@@ -24,6 +24,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(http, "_sleep", sleeps.append)
     monkeypatch.setattr(geocoding, "_sleep", sleeps.append)
     monkeypatch.setattr(gemini, "_sleep", sleeps.append)
+    monkeypatch.setattr(routing, "_sleep", lambda s: None)
     monkeypatch.setattr(geocoding, "_last_call", 0.0)
     cache._counters.clear()
     yield sleeps

@@ -5,6 +5,7 @@ from app.graph import replan
 from app.graph.workflow import run_trip
 from app.schemas.trip import TripRequest
 from app.services import plan_store
+from app.services.map_data import build_map_data
 from app.services.gemini import GeminiError
 
 router = APIRouter(prefix="/trips", tags=["trips"])
@@ -36,6 +37,12 @@ def plan_trip(request: TripRequest):
 @router.get("/{plan_id}")
 def get_plan(plan_id: str):
     return {"plan_id": plan_id, **_load(plan_id)}
+
+
+@router.get("/{plan_id}/map")
+def get_plan_map(plan_id: str):
+    """Everything the interactive map needs. Routes come from OSRM (cached), so the first call takes a few seconds."""
+    return build_map_data(_load(plan_id))
 
 
 @router.post("/{plan_id}/regenerate-day")

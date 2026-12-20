@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Map as MapIcon } from "lucide-react";
+import { Link } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import RouteArt from "../components/RouteArt";
 import AgentFeed from "../components/AgentFeed";
@@ -39,13 +40,22 @@ export default function Landing() {
             labelled, and nothing is booked without your say-so.
           </p>
 
-          <a
-            href="#agents"
-            className="mt-9 inline-flex items-center gap-2 rounded-full bg-saffron-400 px-6 py-3.5 text-sm font-bold text-ink-950 transition hover:bg-saffron-500"
-          >
-            Watch the agents work
-            <ArrowRight className="h-4 w-4" />
-          </a>
+          <div className="mt-9 flex flex-wrap gap-3">
+            <Link
+              to="/map"
+              className="inline-flex items-center gap-2 rounded-full bg-saffron-400 px-6 py-3.5 text-sm font-bold text-ink-950 transition hover:bg-saffron-500"
+            >
+              <MapIcon className="h-4 w-4" />
+              Open the trip map
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <a
+              href="#agents"
+              className="inline-flex items-center gap-2 rounded-full border border-white/15 px-6 py-3.5 text-sm font-medium text-sand-200 transition hover:border-white/40"
+            >
+              Watch the agents work
+            </a>
+          </div>
 
           <dl className="mt-14 flex gap-10 border-t border-white/10 pt-6">
             {STATS.map(([value, label]) => (

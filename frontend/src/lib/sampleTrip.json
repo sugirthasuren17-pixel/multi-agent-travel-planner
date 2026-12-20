@@ -1,0 +1,373 @@
+{
+ "origin": {
+  "name": "Chennai, India",
+  "latitude": 13.0827,
+  "longitude": 80.2707
+ },
+ "destination": {
+  "name": "Puducherry, India",
+  "latitude": 11.9416,
+  "longitude": 79.8083
+ },
+ "trip_route": {
+  "coordinates": [
+   [
+    13.0827,
+    80.2707
+   ],
+   [
+    12.8231,
+    80.2209
+   ],
+   [
+    12.6208,
+    80.1923
+   ],
+   [
+    12.463,
+    80.075
+   ],
+   [
+    12.216,
+    79.978
+   ],
+   [
+    12.02,
+    79.86
+   ],
+   [
+    11.9416,
+    79.8083
+   ]
+  ],
+  "distance_km": 160.0,
+  "duration_min": 240.0,
+  "legs": [],
+  "source": "sample",
+  "data_quality": "estimate",
+  "note": "Sample data. Approximate coastal road, drawn by hand for the demo."
+ },
+ "attractions": [
+  {
+   "name": "Sri Aurobindo Ashram",
+   "category": "attraction",
+   "latitude": 11.9341,
+   "longitude": 79.8356,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Promenade Beach",
+   "category": "attraction",
+   "latitude": 11.9314,
+   "longitude": 79.8379,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Puducherry Museum",
+   "category": "attraction",
+   "latitude": 11.935,
+   "longitude": 79.833,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Botanical Garden",
+   "category": "attraction",
+   "latitude": 11.933,
+   "longitude": 79.826,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Auroville Matrimandir",
+   "category": "attraction",
+   "latitude": 12.007,
+   "longitude": 79.8105,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Serenity Beach",
+   "category": "attraction",
+   "latitude": 11.9777,
+   "longitude": 79.8412,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Paradise Beach",
+   "category": "attraction",
+   "latitude": 11.8886,
+   "longitude": 79.8119,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Arikamedu Archaeological Site",
+   "category": "attraction",
+   "latitude": 11.9078,
+   "longitude": 79.7977,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Auroville Visitor Centre",
+   "category": "attraction",
+   "latitude": 12.006,
+   "longitude": 79.809,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  }
+ ],
+ "lodging": [
+  {
+   "name": "Sample guesthouse, White Town",
+   "category": "guest_house",
+   "latitude": 11.9345,
+   "longitude": 79.8345,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Sample guesthouse, Heritage area",
+   "category": "guest_house",
+   "latitude": 11.9358,
+   "longitude": 79.8352,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  },
+  {
+   "name": "Sample hotel, seafront",
+   "category": "guest_house",
+   "latitude": 11.93,
+   "longitude": 79.839,
+   "source": "openstreetmap-overpass",
+   "data_quality": "sample"
+  }
+ ],
+ "days": [
+  {
+   "day_number": 1,
+   "date": "2026-12-26",
+   "theme": "Arrival and French Quarter",
+   "stops": [
+    {
+     "order": 1,
+     "title": "Sri Aurobindo Ashram",
+     "time_slot": "afternoon",
+     "latitude": 11.9341,
+     "longitude": 79.8356,
+     "place_name": "Sri Aurobindo Ashram",
+     "cost_per_person": 0.0,
+     "indoor": true,
+     "duration_hours": 1.5
+    },
+    {
+     "order": 2,
+     "title": "Puducherry Museum",
+     "time_slot": "afternoon",
+     "latitude": 11.935,
+     "longitude": 79.833,
+     "place_name": "Puducherry Museum",
+     "cost_per_person": 50.0,
+     "indoor": true,
+     "duration_hours": 1.0
+    },
+    {
+     "order": 3,
+     "title": "Promenade Beach",
+     "time_slot": "evening",
+     "latitude": 11.9314,
+     "longitude": 79.8379,
+     "place_name": "Promenade Beach",
+     "cost_per_person": 0.0,
+     "indoor": false,
+     "duration_hours": 1.5
+    }
+   ],
+   "route": {
+    "coordinates": [
+     [
+      11.9341,
+      79.8356
+     ],
+     [
+      11.935,
+      79.833
+     ],
+     [
+      11.9314,
+      79.8379
+     ]
+    ],
+    "distance_km": 1.3,
+    "duration_min": 3.0,
+    "legs": [
+     {
+      "distance_km": 0.4,
+      "duration_min": 1.0
+     },
+     {
+      "distance_km": 0.9,
+      "duration_min": 2.0
+     }
+    ],
+    "source": "straight-line-estimate",
+    "data_quality": "estimate",
+    "note": "Sample data. Straight lines between stops, not real roads."
+   },
+   "unmapped": 1
+  },
+  {
+   "day_number": 2,
+   "date": "2026-12-27",
+   "theme": "Auroville and the coast",
+   "stops": [
+    {
+     "order": 1,
+     "title": "Auroville Matrimandir",
+     "time_slot": "morning",
+     "latitude": 12.007,
+     "longitude": 79.8105,
+     "place_name": "Auroville Matrimandir",
+     "cost_per_person": 0.0,
+     "indoor": false,
+     "duration_hours": 3.5
+    },
+    {
+     "order": 2,
+     "title": "Serenity Beach",
+     "time_slot": "afternoon",
+     "latitude": 11.9777,
+     "longitude": 79.8412,
+     "place_name": "Serenity Beach",
+     "cost_per_person": 0.0,
+     "indoor": false,
+     "duration_hours": 2.0
+    },
+    {
+     "order": 3,
+     "title": "Paradise Beach",
+     "time_slot": "evening",
+     "latitude": 11.8886,
+     "longitude": 79.8119,
+     "place_name": "Paradise Beach",
+     "cost_per_person": 100.0,
+     "indoor": false,
+     "duration_hours": 2.0
+    }
+   ],
+   "route": {
+    "coordinates": [
+     [
+      12.007,
+      79.8105
+     ],
+     [
+      11.9777,
+      79.8412
+     ],
+     [
+      11.8886,
+      79.8119
+     ]
+    ],
+    "distance_km": 19.6,
+    "duration_min": 47.0,
+    "legs": [
+     {
+      "distance_km": 6.1,
+      "duration_min": 15.0
+     },
+     {
+      "distance_km": 13.5,
+      "duration_min": 32.0
+     }
+    ],
+    "source": "straight-line-estimate",
+    "data_quality": "estimate",
+    "note": "Sample data. Straight lines between stops, not real roads."
+   },
+   "unmapped": 0
+  },
+  {
+   "day_number": 3,
+   "date": "2026-12-28",
+   "theme": "Heritage and gardens",
+   "stops": [
+    {
+     "order": 1,
+     "title": "Arikamedu Archaeological Site",
+     "time_slot": "morning",
+     "latitude": 11.9078,
+     "longitude": 79.7977,
+     "place_name": "Arikamedu Archaeological Site",
+     "cost_per_person": 0.0,
+     "indoor": false,
+     "duration_hours": 2.0
+    },
+    {
+     "order": 2,
+     "title": "Botanical Garden",
+     "time_slot": "afternoon",
+     "latitude": 11.933,
+     "longitude": 79.826,
+     "place_name": "Botanical Garden",
+     "cost_per_person": 20.0,
+     "indoor": false,
+     "duration_hours": 1.5
+    },
+    {
+     "order": 3,
+     "title": "Goubert Avenue Heritage Trail",
+     "time_slot": "evening",
+     "latitude": 11.935,
+     "longitude": 79.837,
+     "place_name": "Goubert Avenue Heritage Trail",
+     "cost_per_person": 0.0,
+     "indoor": false,
+     "duration_hours": 2.0
+    }
+   ],
+   "route": {
+    "coordinates": [
+     [
+      11.9078,
+      79.7977
+     ],
+     [
+      11.933,
+      79.826
+     ],
+     [
+      11.935,
+      79.837
+     ]
+    ],
+    "distance_km": 7.0,
+    "duration_min": 17.0,
+    "legs": [
+     {
+      "distance_km": 5.4,
+      "duration_min": 13.0
+     },
+     {
+      "distance_km": 1.6,
+      "duration_min": 4.0
+     }
+    ],
+    "source": "straight-line-estimate",
+    "data_quality": "estimate",
+    "note": "Sample data. Straight lines between stops, not real roads."
+   },
+   "unmapped": 0
+  }
+ ],
+ "mapped_stops": 9,
+ "total_activities": 10,
+ "notes": [
+  "Sample trip with illustrative locations, shown so you can explore the map without running the agents. A live plan replaces this with real routes."
+ ]
+}
