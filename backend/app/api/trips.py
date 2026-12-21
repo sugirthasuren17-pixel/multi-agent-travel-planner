@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from app.graph import chat, replan
 from app.graph.workflow import run_trip
 from app.schemas.trip import TripRequest
-from app.services import chat_store, plan_store
+from app.services import chat_store, jobs, plan_store
 from app.services.compare import compare_destinations
 from app.services.explain import explain_plan
 from app.services.map_data import build_map_data
@@ -38,6 +38,20 @@ def plan_trip(request: TripRequest):
     """Runs the full multi-agent workflow. Takes 30 to 90 seconds."""
     state = run_trip(request)
     return {"plan_id": plan_store.save(state), **state}
+
+
+@router.post("/jobs", status_code=202)
+def start_job(request: TripRequest):
+    """Starts a plan in the background. Poll GET /trips/jobs/{job_id} for live steps and the plan_id when done."""
+    return {"job_id": jobs.start(request)}
+
+
+@router.get("/jobs/{job_id}")
+def get_job(job_id: str):
+    job = jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found. Jobs are kept in memory until Phase 10.")
+    return {"job_id": job_id, **job}
 
 
 @router.get("/{plan_id}")

@@ -10,6 +10,7 @@ export default function Navbar() {
       </Link>
       <nav className="hidden gap-8 text-sm text-sand-400 md:flex">
         <a href="/#agents" className="transition hover:text-sand-50">Agents</a>
+        <Link to="/plan" className="transition hover:text-sand-50">Plan a trip</Link>
         <Link to="/map" className="transition hover:text-sand-50">Trip map</Link>
       </nav>
     </header>

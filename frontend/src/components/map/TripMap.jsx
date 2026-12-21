@@ -3,9 +3,9 @@ import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip
 import L from "leaflet";
 import { dayColor, formatDuration, formatKm, midpoint } from "../../lib/mapUtils";
 
-const TILES = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TILES = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
 const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
 
 const stopIcon = (order, color, active) =>
   L.divIcon({
@@ -83,7 +83,7 @@ export default function TripMap({ data, selectedDay, activeStop, layers, focus, 
 
   return (
     <MapContainer center={start} zoom={12} zoomControl={false} className="h-full w-full">
-      <TileLayer url={TILES} attribution={ATTRIBUTION} maxZoom={19} className="dark-osm-tiles" />
+      <TileLayer url={TILES} attribution={ATTRIBUTION} subdomains="abcd" maxZoom={19} />
       <ZoomControl position="bottomright" />
       <Focus focus={focus} />
 

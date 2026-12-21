@@ -1,4 +1,4 @@
-export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+export const API_URL = "/api";
 
 async function parse(res) {
   if (res.ok) return res.json();
@@ -8,31 +8,32 @@ async function parse(res) {
     if (typeof body.detail === "string") detail = body.detail;
     else if (Array.isArray(body.detail)) detail = body.detail.map((d) => d.msg).join("; ");
   } catch {
-    /* the reply was not JSON, keep the HTTP status */
+    /* not JSON, keep the HTTP status */
   }
   throw new Error(detail);
 }
 
-export async function getHealth() {
-  return parse(await fetch(`${API_URL}/health`));
-}
+const json = (method, body) => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
 
-export async function planTrip(request) {
-  return parse(
-    await fetch(`${API_URL}/trips/plan`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    }),
-  );
-}
+const enc = encodeURIComponent;
 
-export async function getTripMap(planId) {
-  return parse(await fetch(`${API_URL}/trips/${encodeURIComponent(planId)}/map`));
-}
+export const getHealth = async () => parse(await fetch(`${API_URL}/health`));
+export const startJob = async (request) => parse(await fetch(`${API_URL}/trips/jobs`, json("POST", request)));
+export const getJob = async (jobId) => parse(await fetch(`${API_URL}/trips/jobs/${enc(jobId)}`));
+export const getPlan = async (planId) => parse(await fetch(`${API_URL}/trips/${enc(planId)}`));
+export const getTripMap = async (planId) => parse(await fetch(`${API_URL}/trips/${enc(planId)}/map`));
+export const getCompare = async (planId) => parse(await fetch(`${API_URL}/trips/${enc(planId)}/compare`));
+export const getExplain = async (planId) => parse(await fetch(`${API_URL}/trips/${enc(planId)}/explain`));
+export const getChat = async (planId) => parse(await fetch(`${API_URL}/trips/${enc(planId)}/chat`));
+export const sendChat = async (planId, message) =>
+  parse(await fetch(`${API_URL}/trips/${enc(planId)}/chat`, json("POST", { message })));
 
-// A ready-made request so the map page can plan a live trip before the full planning form exists (Phase 9).
-export function defaultTripRequest() {
+// Sensible starting values for the planning form.
+export function defaultTripForm() {
   const day = (offset) => {
     const d = new Date();
     d.setDate(d.getDate() + offset);
@@ -40,6 +41,7 @@ export function defaultTripRequest() {
   };
   return {
     origin: "Chennai, India",
+    destination: "",
     start_date: day(7),
     end_date: day(10),
     budget: 40000,
@@ -48,5 +50,14 @@ export function defaultTripRequest() {
     interests: ["nature", "food", "culture"],
     accommodation_pref: "mid-range",
     transport_pref: "train or bus",
+    special_requirements: "",
   };
+}
+
+// Synchronous planning (waits for the whole run). Kept for the map page's "plan a live trip" button.
+export const planTrip = async (request) => parse(await fetch(`${API_URL}/trips/plan`, json("POST", request)));
+
+export function defaultTripRequest() {
+  const form = defaultTripForm();
+  return { ...form, destination: null, special_requirements: "" };
 }

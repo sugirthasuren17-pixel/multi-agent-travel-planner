@@ -173,6 +173,3 @@ body {
 .leaflet-control-attribution a {
   color: var(--color-sand-200) !important;
 }
-.dark-osm-tiles {
-  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
-}

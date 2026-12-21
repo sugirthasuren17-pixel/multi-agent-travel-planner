@@ -22,8 +22,8 @@ Work in progress. Currently on **Phase 1: architecture and setup**.
 - [x] Phase 5: External API integration
 - [x] Phase 6: Budget and itinerary optimization
 - [x] Phase 7: Maps and routing
-- [ ] Phase 8: Advanced AI features
-- [ ] Phase 9: Frontend dashboard
+- [x] Phase 8: Advanced AI features
+- [x] Phase 9: Frontend dashboard
 - [ ] Phase 10: Database and trip management
 - [ ] Phase 11: Testing
 - [ ] Phase 12: Deployment and docs
