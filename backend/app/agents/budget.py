@@ -45,11 +45,17 @@ def budget_agent(state: TripState) -> dict:
         s = stays[j] if j is not None else None
         return (transport_cost(req, t) + stay_cost(req, s) + flexible) * (1 + MISC_RATE)
 
-    combos = [
-        (i, j, total_for(i, j))
-        for i in (range(len(transports)) if transports else [None])
-        for j in (range(len(stays)) if stays else [None])
-    ]
+    def choices(options: list, locked: int | None) -> list:
+        """All options, or only the one the traveller picked in chat."""
+        if not options:
+            return [None]
+        if locked is not None and 0 <= locked < len(options):
+            return [locked]
+        return list(range(len(options)))
+
+    locked_t = state.get("locked_transport_index")
+    locked_s = state.get("locked_stay_index")
+    combos = [(i, j, total_for(i, j)) for i in choices(transports, locked_t) for j in choices(stays, locked_s)]
     fits = [c for c in combos if c[2] <= req.budget]
     if fits:
         # Stay as close as possible to the agents' preferred options (index 0 = best fit).
@@ -62,9 +68,9 @@ def budget_agent(state: TripState) -> dict:
 
     optimisations = []
     baseline = total_for(0 if transports else None, 0 if stays else None)
-    if transports and ti != 0:
+    if transports and ti != 0 and locked_t is None:
         optimisations.append(f"Switched transport from {transports[0].mode} to {chosen_t.mode} to cut cost")
-    if stays and sj != 0:
+    if stays and sj != 0 and locked_s is None:
         optimisations.append(f"Switched stay from {stays[0].stay_type} to {chosen_s.stay_type} to cut cost")
     chosen_total = total_for(ti, sj)
     if optimisations and baseline > chosen_total:

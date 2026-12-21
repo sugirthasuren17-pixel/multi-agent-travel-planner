@@ -171,6 +171,7 @@ def critic_agent(state: TripState) -> dict:
     status = "completed" if approved else "fallback"
     return {
         "critic": report,
+        "critic_history": [report],
         "feedback": feedback,
         "revision_count": revision + (1 if revising else 0),
         "next_step": next_step,

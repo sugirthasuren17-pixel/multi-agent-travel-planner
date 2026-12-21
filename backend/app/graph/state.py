@@ -46,9 +46,14 @@ class TripState(TypedDict, total=False):
 
     # Critic loop
     critic: CriticReport
+    critic_history: Annotated[list[CriticReport], operator.add]  # one report per review pass
     feedback: dict[str, list[str]]  # target agent -> messages from the Critic
     revision_count: int
     next_step: str  # which node the Critic routes to
+
+    # Choices the traveller made in chat, which the Budget agent must respect
+    locked_transport_index: int | None
+    locked_stay_index: int | None
 
     # Result
     final_status: str  # approved | needs_attention | failed

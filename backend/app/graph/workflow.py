@@ -68,6 +68,6 @@ def build_graph(entry: str = "orchestrator"):
 trip_graph = build_graph()
 
 
-def run_trip(request: TripRequest) -> dict:
-    initial = {"request": request, "agent_log": [], "revision_count": 0, "feedback": {}}
+def run_trip(request: TripRequest, notes: list | None = None) -> dict:
+    initial = {"request": request, "agent_log": list(notes or []), "critic_history": [], "revision_count": 0, "feedback": {}}
     return trip_graph.invoke(initial, config={"recursion_limit": 50})

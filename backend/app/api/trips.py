@@ -1,10 +1,12 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.graph import replan
+from app.graph import chat, replan
 from app.graph.workflow import run_trip
 from app.schemas.trip import TripRequest
-from app.services import plan_store
+from app.services import chat_store, plan_store
+from app.services.compare import compare_destinations
+from app.services.explain import explain_plan
 from app.services.map_data import build_map_data
 from app.services.gemini import GeminiError
 
@@ -14,6 +16,10 @@ router = APIRouter(prefix="/trips", tags=["trips"])
 class RegenerateDayBody(BaseModel):
     day_number: int = Field(ge=1)
     instruction: str = Field(default="", max_length=500)
+
+
+class ChatBody(BaseModel):
+    message: str = Field(min_length=1, max_length=chat.MAX_MESSAGE)
 
 
 class BudgetBody(BaseModel):
@@ -64,3 +70,32 @@ def change_budget(plan_id: str, body: BudgetBody):
     new_state = replan.change_budget(state, body.budget)
     plan_store.update(plan_id, new_state)
     return {"plan_id": plan_id, **new_state}
+
+
+@router.post("/{plan_id}/chat")
+def chat_with_plan(plan_id: str, body: ChatBody):
+    """One chat message. Answers questions, explains decisions and changes the plan. Reload the plan if `changed` is true."""
+    if not body.message.strip():
+        raise HTTPException(status_code=422, detail="Message cannot be empty.")
+    try:
+        return chat.handle_message(plan_id, body.message)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Plan not found. Plans are kept in memory until Phase 10.")
+
+
+@router.get("/{plan_id}/chat")
+def chat_history(plan_id: str):
+    _load(plan_id)
+    return {"messages": chat_store.history(plan_id), "can_undo": plan_store.can_undo(plan_id)}
+
+
+@router.get("/{plan_id}/compare")
+def compare(plan_id: str):
+    """Side-by-side comparison of every destination the research agent considered."""
+    return compare_destinations(_load(plan_id))
+
+
+@router.get("/{plan_id}/explain")
+def explain(plan_id: str):
+    """How the agents reached each decision, in plain language."""
+    return explain_plan(_load(plan_id))
