@@ -1,4 +1,4 @@
-"""Database connection and tables. SQLite by default; set DATABASE_URL to use PostgreSQL later."""
+"""Database connection and tables. SQLite for local development; PostgreSQL in production (DATABASE_URL)."""
 from datetime import datetime, timezone
 
 from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, create_engine, event
@@ -15,10 +15,20 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class Trip(Base):
     __tablename__ = "trips"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    owner_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
     title: Mapped[str] = mapped_column(String(200))
     origin: Mapped[str] = mapped_column(String(200), default="")
     destination: Mapped[str] = mapped_column(String(200), default="")
@@ -56,10 +66,12 @@ _session_factory = None
 def configure(url: str) -> None:
     """Connects to a database and creates any missing tables. Tests point this at a temporary file."""
     global _engine, _session_factory
+    if url.startswith("postgres://"):  # some hosts give this older form; SQLAlchemy needs postgresql://
+        url = "postgresql://" + url[len("postgres://"):]
     is_sqlite = url.startswith("sqlite")
     # The planner thread and web requests may write at the same moment: wait up to 15 s instead of failing.
     connect_args = {"check_same_thread": False, "timeout": 15} if is_sqlite else {}
-    _engine = create_engine(url, connect_args=connect_args, future=True)
+    _engine = create_engine(url, connect_args=connect_args, future=True, pool_pre_ping=not is_sqlite)
     if is_sqlite:
         @event.listens_for(_engine, "connect")
         def _enable_foreign_keys(dbapi_connection, _record):

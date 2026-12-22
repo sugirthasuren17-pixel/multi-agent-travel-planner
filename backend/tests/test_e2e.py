@@ -15,6 +15,7 @@ from app.schemas.trip import RouteResult
 from app.services import compare, http, jobs, map_data
 from app.services.gemini import GeminiError
 
+from conftest import TEST_USER
 from test_workflow import make_request, run  # noqa: F401  (run installs the fake agents)
 
 FIXED = {"latitude": 13.08, "longitude": 80.27, "display_name": "Chennai"}

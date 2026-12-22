@@ -7,6 +7,7 @@ from app.main import app
 from app.services import chat_store, pdf_export, plan_store
 from app.services.serialize import decode, encode
 
+from conftest import TEST_USER
 from test_workflow import make_request, run  # noqa: F401  (run is a fixture)
 
 
@@ -27,7 +28,7 @@ def test_serialisation_keeps_every_part_of_the_plan(run):
 
 def test_a_saved_plan_is_still_there_after_a_restart(run):
     state, _ = run(make_request())
-    plan_id = plan_store.save(state)
+    plan_id = plan_store.save(state, owner_id=TEST_USER.id)
     url = str(database._engine.url)
     database.configure(url)  # simulate restarting the server: a brand-new connection
     loaded = plan_store.get(plan_id)
@@ -38,7 +39,7 @@ def test_a_saved_plan_is_still_there_after_a_restart(run):
 
 def test_updates_keep_a_capped_undo_history(run):
     state, _ = run(make_request())
-    plan_id = plan_store.save(state)
+    plan_id = plan_store.save(state, owner_id=TEST_USER.id)
     for n in range(6):
         plan_store.update(plan_id, {**state, "final_status": f"version {n}"})
     assert plan_store.get(plan_id)["final_status"] == "version 5"
@@ -52,7 +53,7 @@ def test_updates_keep_a_capped_undo_history(run):
 
 def test_rename_duplicate_and_delete(run):
     state, _ = run(make_request())
-    plan_id = plan_store.save(state)
+    plan_id = plan_store.save(state, owner_id=TEST_USER.id)
     assert plan_store.rename(plan_id, "Summer in the hills")
     copy_id = plan_store.duplicate(plan_id)
     titles = {t["plan_id"]: t["title"] for t in plan_store.list_trips()}
@@ -64,7 +65,7 @@ def test_rename_duplicate_and_delete(run):
 
 def test_deleting_a_trip_deletes_its_chat(run):
     state, _ = run(make_request())
-    plan_id = plan_store.save(state)
+    plan_id = plan_store.save(state, owner_id=TEST_USER.id)
     chat_store.add(plan_id, "user", "hello")
     chat_store.add(plan_id, "assistant", "hi")
     assert plan_store.delete(plan_id)
@@ -84,7 +85,7 @@ def test_unknown_trips_are_handled_without_crashing():
 
 def test_chat_history_is_kept_in_order(run):
     state, _ = run(make_request())
-    plan_id = plan_store.save(state)
+    plan_id = plan_store.save(state, owner_id=TEST_USER.id)
     for n in range(25):
         chat_store.add(plan_id, "user", f"message {n}")
     history = chat_store.history(plan_id)
@@ -94,7 +95,7 @@ def test_chat_history_is_kept_in_order(run):
 
 def test_trip_management_api(run):
     state, _ = run(make_request())
-    plan_id = plan_store.save(state)
+    plan_id = plan_store.save(state, owner_id=TEST_USER.id)
     client = TestClient(app)
 
     listed = client.get("/trips").json()["trips"]
@@ -116,7 +117,7 @@ def test_trip_management_api(run):
 
 def test_pdf_download(run):
     state, _ = run(make_request())
-    plan_id = plan_store.save(state)
+    plan_id = plan_store.save(state, owner_id=TEST_USER.id)
     response = TestClient(app).get(f"/trips/{plan_id}/pdf")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"

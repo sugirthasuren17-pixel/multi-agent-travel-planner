@@ -1,4 +1,4 @@
-"""Saved trips in the database: create, read, update (with undo), list, rename, duplicate and delete."""
+"""Saved trips in the database. Every read and change can be limited to one owner, so users only see their own trips."""
 import json
 import uuid
 
@@ -33,6 +33,13 @@ def _columns(state: dict) -> dict:
     }
 
 
+def _visible(row: Trip | None, owner_id: str | None) -> Trip | None:
+    """A trip is visible if it exists and (when an owner is given) belongs to that owner."""
+    if row is None or (owner_id is not None and row.owner_id != owner_id):
+        return None
+    return row
+
+
 def _summary(row: Trip) -> dict:
     return {
         "plan_id": row.id, "title": row.title, "origin": row.origin, "destination": row.destination,
@@ -41,22 +48,22 @@ def _summary(row: Trip) -> dict:
     }
 
 
-def save(state: dict, title: str | None = None) -> str:
+def save(state: dict, title: str | None = None, owner_id: str | None = None) -> str:
     plan_id = uuid.uuid4().hex[:12]
     with db.session() as s:
-        s.add(Trip(id=plan_id, title=(title or _title_for(state))[:200], history_json="[]", **_columns(state)))
+        s.add(Trip(id=plan_id, owner_id=owner_id, title=(title or _title_for(state))[:200], history_json="[]", **_columns(state)))
         s.commit()
     return plan_id
 
 
-def get(plan_id: str) -> dict | None:
+def get(plan_id: str, owner_id: str | None = None) -> dict | None:
     with db.session() as s:
-        row = s.get(Trip, plan_id)
+        row = _visible(s.get(Trip, plan_id), owner_id)
         return decode(row.state_json) if row else None
 
 
 def update(plan_id: str, state: dict) -> None:
-    """Saves a new version of the plan and keeps the previous one so it can be undone."""
+    """Saves a new version of the plan and keeps the previous one so it can be undone. Callers check ownership first."""
     with db.session() as s:
         row = s.get(Trip, plan_id)
         if row is None:
@@ -92,14 +99,17 @@ def undo(plan_id: str) -> dict | None:
         return previous
 
 
-def list_trips() -> list[dict]:
+def list_trips(owner_id: str | None = None) -> list[dict]:
     with db.session() as s:
-        return [_summary(r) for r in s.query(Trip).order_by(Trip.updated_at.desc()).all()]
+        query = s.query(Trip)
+        if owner_id is not None:
+            query = query.filter(Trip.owner_id == owner_id)
+        return [_summary(r) for r in query.order_by(Trip.updated_at.desc()).all()]
 
 
-def rename(plan_id: str, title: str) -> bool:
+def rename(plan_id: str, title: str, owner_id: str | None = None) -> bool:
     with db.session() as s:
-        row = s.get(Trip, plan_id)
+        row = _visible(s.get(Trip, plan_id), owner_id)
         if row is None:
             return False
         row.title = title[:200]
@@ -107,9 +117,9 @@ def rename(plan_id: str, title: str) -> bool:
         return True
 
 
-def delete(plan_id: str) -> bool:
+def delete(plan_id: str, owner_id: str | None = None) -> bool:
     with db.session() as s:
-        row = s.get(Trip, plan_id)
+        row = _visible(s.get(Trip, plan_id), owner_id)
         if row is None:
             return False
         s.delete(row)  # chat messages are removed with it
@@ -117,13 +127,14 @@ def delete(plan_id: str) -> bool:
         return True
 
 
-def duplicate(plan_id: str) -> str | None:
+def duplicate(plan_id: str, owner_id: str | None = None) -> str | None:
     with db.session() as s:
-        row = s.get(Trip, plan_id)
+        row = _visible(s.get(Trip, plan_id), owner_id)
         if row is None:
             return None
         new_id = uuid.uuid4().hex[:12]
-        copy = Trip(id=new_id, title=(row.title + " (copy)")[:200], history_json="[]", **{f: getattr(row, f) for f in COPY_FIELDS})
+        copy = Trip(id=new_id, owner_id=row.owner_id, title=(row.title + " (copy)")[:200], history_json="[]",
+                    **{f: getattr(row, f) for f in COPY_FIELDS})
         s.add(copy)
         s.commit()
         return new_id

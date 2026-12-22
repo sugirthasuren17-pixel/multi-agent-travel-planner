@@ -15,6 +15,7 @@ from app.services.explain import explain_plan
 from app.services.gemini import GeminiError
 from app.services.plan_context import plan_context
 
+from conftest import TEST_USER
 from test_workflow import activity, make_request, run  # noqa: F401  (run is a fixture)
 
 START = date.today() + timedelta(days=7)
@@ -233,7 +234,7 @@ def fake_chat(monkeypatch, table):
 @pytest.fixture
 def planned(run):
     state, fake = run(make_request())
-    return plan_store.save(state), state, fake
+    return plan_store.save(state, owner_id=TEST_USER.id), state, fake
 
 
 def test_questions_are_answered_and_remembered(planned, monkeypatch):

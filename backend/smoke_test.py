@@ -3,6 +3,7 @@ Start the backend first, then run:  python smoke_test.py  [base_url]
 Exit code 0 means every hard check passed. WARN lines are informative, not failures."""
 import sys
 import time
+import uuid
 from datetime import date, timedelta
 
 import httpx
@@ -28,6 +29,14 @@ def main() -> int:
             health = c.get("/health").json()
             check("backend is running", health.get("status") == "ok")
             check("Gemini key is loaded", health.get("gemini_key_loaded") is True)
+
+            # The app is private, so the check signs up a throwaway account and uses it for every request.
+            email = f"smoke-{uuid.uuid4().hex[:10]}@example.com"
+            signup = c.post("/auth/register", json={"email": email, "password": "smoke-test-password"})
+            check("sign-up works", signup.status_code == 201, f"HTTP {signup.status_code}")
+            if signup.status_code != 201:
+                return 1
+            c.headers["Authorization"] = f"Bearer {signup.json()['token']}"
 
             status = c.get("/dev/api-status")
             if status.status_code == 200:
@@ -87,6 +96,8 @@ def main() -> int:
             check("PDF export works", pdf.status_code == 200 and pdf.content.startswith(b"%PDF"), f"{len(pdf.content):,} bytes")
 
             check("trip appears in My trips", any(t["plan_id"] == plan_id for t in c.get("/trips").json()["trips"]))
+            with httpx.Client(base_url=BASE, timeout=30) as anonymous:
+                check("requests without a sign-in are refused", anonymous.get(f"/trips/{plan_id}").status_code == 401)
             c.delete(f"/trips/{plan_id}")
             print(f"\nTest trip {plan_id} deleted.")
     except httpx.ConnectError:

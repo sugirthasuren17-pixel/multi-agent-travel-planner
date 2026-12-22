@@ -30,7 +30,7 @@ def _finish(job_id: str, **fields) -> None:
             job.update(fields, finished=time.time())
 
 
-def _run(job_id: str, request: TripRequest) -> None:
+def _run(job_id: str, request: TripRequest, owner_id: str | None) -> None:
     initial = {"request": request, "agent_log": [], "critic_history": [], "revision_count": 0, "feedback": {}}
     seen = 0
     final: dict = initial
@@ -46,27 +46,27 @@ def _run(job_id: str, request: TripRequest) -> None:
                     if job is not None:
                         job["logs"].extend(new_entries)
                         job["stage"] = new_entries[-1]["agent"]
-        plan_id = plan_store.save(final)
+        plan_id = plan_store.save(final, owner_id=owner_id)
         _finish(job_id, status="done", plan_id=plan_id, final_status=final.get("final_status"))
     except Exception as exc:  # any unexpected failure is reported to the user, never silently lost
         _finish(job_id, status="failed", error=str(exc)[:300])
 
 
-def start(request: TripRequest) -> str:
+def start(request: TripRequest, owner_id: str | None = None) -> str:
     job_id = uuid.uuid4().hex[:12]
     with _lock:
-        _jobs[job_id] = {"status": "running", "logs": [], "stage": "Starting", "plan_id": None,
+        _jobs[job_id] = {"status": "running", "owner_id": owner_id, "logs": [], "stage": "Starting", "plan_id": None,
                          "final_status": None, "error": None, "started": time.time(), "finished": None}
         while len(_jobs) > MAX_JOBS:
             _jobs.popitem(last=False)
-    threading.Thread(target=_run, args=(job_id, request), daemon=True).start()
+    threading.Thread(target=_run, args=(job_id, request, owner_id), daemon=True).start()
     return job_id
 
 
-def get(job_id: str) -> dict | None:
+def get(job_id: str, owner_id: str | None = None) -> dict | None:
     with _lock:
         job = _jobs.get(job_id)
-        if job is None:
+        if job is None or (owner_id is not None and job["owner_id"] != owner_id):
             return None
         end = job["finished"] or time.time()
         return {**job, "logs": list(job["logs"]), "elapsed_seconds": int(end - job["started"])}

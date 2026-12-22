@@ -6,14 +6,19 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
     gemini_fallback_model: str = ""  # tried when the main model is out of quota or missing
-    gemini_min_interval_seconds: float = 4.0  # spacing between Gemini calls (4 s is about 15 per minute)
+    gemini_min_interval_seconds: float = 4.0  # spacing between Gemini calls
     gemini_cache_enabled: bool = False  # reuse answers to identical prompts (saves free-tier quota)
-    gemini_thinking_budget: int | None = None  # e.g. 0 turns "thinking" off on models that support it (much faster)
+    gemini_thinking_budget: int | None = None  # 0 turns "thinking" off on models that support it
 
-    # App
+    # Database. Use postgresql://... in production.
     database_url: str = "sqlite:///./travel.db"
-    app_env: str = "development"
+
+    # App and security
+    app_env: str = "development"  # development | production
     app_contact: str = "student-project"
+    secret_key: str = ""  # required in production: a random string of 32+ characters
+    token_hours: int = 72  # how long a sign-in lasts
+    cors_origins: str = "http://localhost:5173"  # comma-separated list of frontend addresses
 
     # External services
     cache_path: str = "cache.db"

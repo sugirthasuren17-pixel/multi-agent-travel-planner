@@ -8,6 +8,7 @@ from app.config import settings
 from app.main import app
 from app.services import cache, http, map_data, plan_store, routing
 
+from conftest import TEST_USER
 from test_workflow import make_request, run  # noqa: F401  (run is a fixture)
 
 
@@ -130,7 +131,7 @@ def test_map_data_survives_osrm_outage(run, monkeypatch):
 def test_map_endpoint(run, monkeypatch):
     state, _ = run(make_request())
     state = with_coordinates(state)
-    plan_id = plan_store.save(state)
+    plan_id = plan_store.save(state, owner_id=TEST_USER.id)
     monkeypatch.setattr(map_data, "geocode", lambda q: {"latitude": 13.08, "longitude": 80.27, "display_name": q})
     fake_osrm(monkeypatch)
     client = TestClient(app)
