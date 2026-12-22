@@ -21,3 +21,5 @@ dist/
 .DS_Store
 Thumbs.db
 .vscode/
+
+*.db.bak
