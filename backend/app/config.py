@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     gemini_min_interval_seconds: float = 4.0  # spacing between Gemini calls
     gemini_cache_enabled: bool = False  # reuse answers to identical prompts (saves free-tier quota)
     gemini_thinking_budget: int | None = None  # 0 turns "thinking" off on models that support it
+    freellmapi_key: str = ""
+    freellmapi_base_url: str = "https://freellmapi.com/v1"
+    freellmapi_model: str = ""
+    llm_provider: str = "auto"  # auto | freellmapi | gemini
 
     # Database. Use postgresql://... in production.
     database_url: str = "sqlite:///./travel.db"

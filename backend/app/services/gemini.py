@@ -1,4 +1,5 @@
 import hashlib
+import json
 import re
 import threading
 import time
@@ -6,6 +7,7 @@ from typing import TypeVar
 
 from google import genai
 from google.genai import types
+from openai import OpenAI
 from pydantic import BaseModel
 
 from app.config import settings
@@ -14,12 +16,13 @@ from app.services import cache
 T = TypeVar("T", bound=BaseModel)
 
 _client: genai.Client | None = None
+_freellm_client: OpenAI | None = None
 _lock = threading.Lock()
 _last_call = 0.0
 _sleep = time.sleep
 _thinking_disabled = False  # set if the model rejects the thinking setting
 CACHE_TTL = 24 * 3600
-BACKOFF_SECONDS = (3.0, 10.0, 25.0)  # overloaded models (503) need more than a couple of seconds
+BACKOFF_SECONDS = (3.0, 10.0, 25.0)
 
 
 class GeminiError(Exception):
@@ -31,6 +34,16 @@ def _get_client() -> genai.Client:
     if _client is None:
         _client = genai.Client(api_key=settings.gemini_api_key)
     return _client
+
+
+def _get_freellm_client() -> OpenAI:
+    global _freellm_client
+    if _freellm_client is None:
+        _freellm_client = OpenAI(
+            api_key=settings.freellmapi_key,
+            base_url=settings.freellmapi_base_url,
+        )
+    return _freellm_client
 
 
 def _wait_turn() -> None:
@@ -59,7 +72,44 @@ def _skip_model(exc: Exception) -> bool:
     return "NOT_FOUND" in text or "404" in text or "PerDay" in text or "per day" in text.lower()
 
 
-def _call(model: str, prompt: str, schema: type[T], system: str | None) -> T:
+def _extract_json(text: str) -> str:
+    """Strips ```json fences or extra prose around the first JSON object/array."""
+    cleaned = text.strip()
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, re.IGNORECASE)
+    if fence:
+        cleaned = fence.group(1).strip()
+    # If the model added text before/after the JSON, slice from first { or [ to last } or ]
+    start = min((cleaned.find(ch) for ch in ("{", "[") if ch in cleaned), default=-1)
+    if start > 0:
+        cleaned = cleaned[start:]
+    end = max(cleaned.rfind("}"), cleaned.rfind("]"))
+    if end != -1:
+        cleaned = cleaned[: end + 1]
+    return cleaned
+
+
+def _call_freellmapi(prompt: str, schema: type[T], system: str | None) -> T:
+    schema_json = json.dumps(schema.model_json_schema(), indent=2)
+    sys_msg = (
+        (system.strip() + "\n\n") if system else ""
+    ) + (
+        "Respond ONLY with a valid JSON object that strictly matches this JSON Schema. "
+        "Do not include markdown code fences, explanations, or extra text.\n\n"
+        f"JSON Schema:\n{schema_json}"
+    )
+    response = _get_freellm_client().chat.completions.create(
+        model=settings.freellmapi_model or "auto",
+        messages=[
+            {"role": "system", "content": sys_msg},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.4,
+    )
+    raw = response.choices[0].message.content or ""
+    return schema.model_validate_json(_extract_json(raw))
+
+
+def _call_gemini(model: str, prompt: str, schema: type[T], system: str | None) -> T:
     options: dict = {}
     if settings.gemini_thinking_budget is not None and not _thinking_disabled:
         options["thinking_config"] = types.ThinkingConfig(thinking_budget=settings.gemini_thinking_budget)
@@ -76,39 +126,66 @@ def _call(model: str, prompt: str, schema: type[T], system: str | None) -> T:
     )
     if isinstance(response.parsed, schema):
         return response.parsed
-    return schema.model_validate_json(response.text)  # validates malformed output
+    return schema.model_validate_json(response.text)
 
 
 def generate_structured(prompt: str, schema: type[T], system: str | None = None, retries: int = 4) -> T:
-    """Ask Gemini for JSON that must match a Pydantic model.
-    Paced, retried with Gemini's own suggested delay, and falls back to a second model."""
+    """Ask FreeLLMAPI (or Gemini) for JSON that must match a Pydantic model."""
     global _thinking_disabled
-    if not settings.gemini_api_key:
-        raise GeminiError("GEMINI_API_KEY is not set")
+
+    use_freellmapi = (
+        settings.llm_provider == "freellmapi"
+        or (settings.llm_provider == "auto" and bool(settings.freellmapi_key))
+    )
 
     key = ""
+    active_model = settings.freellmapi_model or "auto" if use_freellmapi else settings.gemini_model
     if settings.gemini_cache_enabled:
-        key = hashlib.sha256(f"{settings.gemini_model}|{schema.__name__}|{system}|{prompt}".encode()).hexdigest()
+        key = hashlib.sha256(f"{active_model}|{schema.__name__}|{system}|{prompt}".encode()).hexdigest()
         cached = cache.get("gemini", key)
         if cached is not cache.MISS:
             return schema.model_validate(cached)
 
-    models = [m for m in (settings.gemini_model, settings.gemini_fallback_model) if m]
     last_error: Exception | None = None
 
+    # 1. Try FreeLLMAPI first when enabled
+    if use_freellmapi:
+        if not settings.freellmapi_key:
+            raise GeminiError("FREELLMAPI_KEY is not set")
+        for attempt in range(1, min(retries, 3) + 1):
+            cache.bump("gemini", "call")
+            try:
+                result = _call_freellmapi(prompt, schema, system)
+                if settings.gemini_cache_enabled:
+                    cache.put("gemini", key, result.model_dump(mode="json"), CACHE_TTL)
+                return result
+            except Exception as exc:
+                last_error = exc
+                cache.bump("gemini", "error")
+                if attempt < min(retries, 3):
+                    cache.bump("gemini", "retry")
+                    _sleep(BACKOFF_SECONDS[min(attempt - 1, len(BACKOFF_SECONDS) - 1)])
+        if not settings.gemini_api_key:
+            raise GeminiError(f"FreeLLMAPI failed: {last_error}")
+
+    # 2. Gemini (primary if llm_provider=gemini, or fallback if FreeLLMAPI failed)
+    if not settings.gemini_api_key:
+        raise GeminiError("GEMINI_API_KEY is not set")
+
+    models = [m for m in (settings.gemini_model, settings.gemini_fallback_model) if m]
     for model in models:
         for attempt in range(1, retries + 1):
             _wait_turn()
             cache.bump("gemini", "call")
             try:
-                result = _call(model, prompt, schema, system)
-            except Exception as exc:  # network errors, rate limits, bad JSON
+                result = _call_gemini(model, prompt, schema, system)
+            except Exception as exc:
                 last_error = exc
                 cache.bump("gemini", "error")
                 if _skip_model(exc):
-                    break  # go straight to the next model
+                    break
                 if "thinking" in str(exc).lower() and not _thinking_disabled:
-                    _thinking_disabled = True  # this model does not accept the setting, so stop sending it
+                    _thinking_disabled = True
                     continue
                 if attempt < retries:
                     cache.bump("gemini", "retry")

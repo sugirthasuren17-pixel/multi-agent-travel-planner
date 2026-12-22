@@ -1,22 +1,48 @@
 from typing import TypedDict
 
-from google import genai
 from langgraph.graph import END, START, StateGraph
+from openai import OpenAI
 
 from app.config import settings
 
 
-# ---- Test 1: Gemini API ----
-print("Test 1: Gemini API")
-if not settings.gemini_api_key:
-    raise SystemExit("No GEMINI_API_KEY found. Check backend/.env")
-
-client = genai.Client(api_key=settings.gemini_api_key)
-response = client.models.generate_content(
-    model=settings.gemini_model,
-    contents="Reply with exactly these words: Travel agents online",
+# ---- Test 1: LLM API ----
+print("Test 1: LLM API")
+provider = settings.llm_provider.lower().strip()
+use_freellmapi = provider == "freellmapi" or (
+    provider == "auto" and not settings.gemini_api_key and bool(settings.freellmapi_key)
 )
-print("  Gemini says:", response.text.strip())
+
+if use_freellmapi:
+    if not settings.freellmapi_key:
+        raise SystemExit("No FREELLMAPI_KEY found. Check backend/.env")
+    if not settings.freellmapi_model:
+        raise SystemExit("No FREELLMAPI_MODEL found. Set it in backend/.env")
+
+    client = OpenAI(
+        api_key=settings.freellmapi_key,
+        base_url=settings.freellmapi_base_url,
+    )
+    response = client.chat.completions.create(
+        model=settings.freellmapi_model,
+        messages=[
+            {"role": "user", "content": "Reply with exactly these words: Travel agents online"}
+        ],
+    )
+    reply = (response.choices[0].message.content or "").strip()
+    print("  FreeLLMAPI says:", reply)
+else:
+    from google import genai
+
+    if not settings.gemini_api_key:
+        raise SystemExit("No GEMINI_API_KEY found. Check backend/.env")
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    response = client.models.generate_content(
+        model=settings.gemini_model,
+        contents="Reply with exactly these words: Travel agents online",
+    )
+    print("  Gemini says:", response.text.strip())
 
 
 # ---- Test 2: LangGraph with shared state ----

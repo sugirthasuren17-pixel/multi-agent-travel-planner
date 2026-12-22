@@ -1,5 +1,6 @@
 """Makes the itinerary geographic: matches activities to real places, reorders days to cut travel,
 and replaces AI-guessed travel times with times computed from real coordinates. No AI involved."""
+import re
 from difflib import SequenceMatcher
 from itertools import permutations, product
 
@@ -11,17 +12,30 @@ CITY_SPEED_KMH = 25
 ROAD_FACTOR = 1.3
 BUFFER_MINUTES = 5
 MIN_NAME_LENGTH = 5
-MATCH_THRESHOLD = 0.75
+MATCH_THRESHOLD = 0.55
 MAX_COMBINATIONS = 5000
+
+STOPWORDS = {
+    "a", "an", "and", "at", "by", "day", "evening", "explore", "for", "from",
+    "in", "morning", "afternoon", "of", "on", "the", "to", "tour", "visit",
+    "walk", "with", "stroll", "view", "viewpoint", "park", "garden", "museum",
+    "bridge", "road", "path", "memorial", "centre", "center", "library",
+}
 
 
 def _slot(activity: Activity) -> int:
     return SLOT_ORDER.get(activity.time_slot.lower(), 1)
 
 
+def _tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return {w for w in words if len(w) >= 3 and w not in STOPWORDS}
+
+
 def match_place(title: str, places: list[Place]) -> Place | None:
     """Finds the real OpenStreetMap place an activity title refers to, or None."""
     t = title.lower().strip()
+    t_tokens = _tokens(t)
     best: Place | None = None
     best_score = 0.0
     for place in places:
@@ -30,7 +44,18 @@ def match_place(title: str, places: list[Place]) -> Place | None:
         if shorter >= MIN_NAME_LENGTH and (name in t or t in name):
             score = 1.0
         else:
-            score = SequenceMatcher(None, t, name).ratio()
+            p_tokens = _tokens(name)
+            token_score = 0.0
+            if p_tokens and t_tokens:
+                overlap = len(t_tokens & p_tokens)
+                token_score = overlap / len(p_tokens)
+                if overlap == len(p_tokens) and len(p_tokens) >= 2:
+                    token_score = max(token_score, 0.85)
+                elif overlap >= 1 and len(p_tokens) == 1:
+                    token_score = max(token_score, 0.70)
+
+            seq_score = SequenceMatcher(None, t, name).ratio()
+            score = max(token_score * 0.9, seq_score)
         if score > best_score:
             best, best_score = place, score
     return best if best_score >= MATCH_THRESHOLD else None

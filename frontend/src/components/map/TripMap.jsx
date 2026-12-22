@@ -1,11 +1,20 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, ZoomControl, useMap } from "react-leaflet";
 import L from "leaflet";
 import { dayColor, formatDuration, formatKm, midpoint } from "../../lib/mapUtils";
 
-const TILES = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const TILE_PROVIDERS = [
+  {
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    attribution: "Tiles &copy; Esri",
+    subdomains: "",
+  },
+  {
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    subdomains: "abc",
+  },
+];
 
 const stopIcon = (order, color, active) =>
   L.divIcon({
@@ -27,14 +36,13 @@ const pinIcon = (label, tone) =>
 const legIcon = (text) =>
   L.divIcon({ className: "leg-label", html: `<span>${text}</span>`, iconSize: [0, 0], iconAnchor: [0, 0] });
 
-// Moves the map when the page asks it to (a new `focus` object means "go there").
 function Focus({ focus }) {
   const map = useMap();
   useEffect(() => {
     if (!focus || !focus.points || !focus.points.length) return;
     map.invalidateSize();
     const size = map.getSize();
-    if (!size.x || !size.y) return; // not laid out yet: zooming now would fail, and the default view is fine
+    if (!size.x || !size.y) return;
     if (focus.points.length === 1) {
       map.flyTo(focus.points[0], focus.zoom ?? 15, { duration: 0.8 });
     } else {
@@ -78,12 +86,30 @@ function StopMarker({ stop, dayNumber, active, onSelect }) {
 }
 
 export default function TripMap({ data, selectedDay, activeStop, layers, focus, onSelectStop }) {
+  const [providerIdx, setProviderIdx] = useState(0);
+  const errorCountRef = useRef(0);
+
   const days = selectedDay == null ? data.days : data.days.filter((d) => d.day_number === selectedDay);
   const start = data.destination ? [data.destination.latitude, data.destination.longitude] : [20.5, 78.9];
+  const provider = TILE_PROVIDERS[providerIdx] ?? TILE_PROVIDERS[0];
+
+  const handleTileError = () => {
+    errorCountRef.current += 1;
+    if (errorCountRef.current >= 4 && providerIdx < TILE_PROVIDERS.length - 1) {
+      errorCountRef.current = 0;
+      setProviderIdx((i) => i + 1);
+    }
+  };
 
   return (
     <MapContainer center={start} zoom={12} zoomControl={false} className="h-full w-full">
-      <TileLayer url={TILES} attribution={ATTRIBUTION} subdomains="abcd" maxZoom={19} />
+      <TileLayer
+        key={provider.url}
+        url={provider.url}
+        attribution={provider.attribution}
+        maxZoom={19}
+        eventHandlers={{ tileerror: handleTileError }}
+      />
       <ZoomControl position="bottomright" />
       <Focus focus={focus} />
 

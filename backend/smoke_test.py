@@ -25,7 +25,7 @@ def warn(name: str, detail: str = "") -> None:
 
 def main() -> int:
     try:
-        with httpx.Client(base_url=BASE, timeout=30) as c:
+        with httpx.Client(base_url=BASE, timeout=120) as c:
             health = c.get("/health").json()
             check("backend is running", health.get("status") == "ok")
             check("Gemini key is loaded", health.get("gemini_key_loaded") is True)
@@ -96,7 +96,7 @@ def main() -> int:
             check("PDF export works", pdf.status_code == 200 and pdf.content.startswith(b"%PDF"), f"{len(pdf.content):,} bytes")
 
             check("trip appears in My trips", any(t["plan_id"] == plan_id for t in c.get("/trips").json()["trips"]))
-            with httpx.Client(base_url=BASE, timeout=30) as anonymous:
+            with httpx.Client(base_url=BASE, timeout=120) as anonymous:
                 check("requests without a sign-in are refused", anonymous.get(f"/trips/{plan_id}").status_code == 401)
             c.delete(f"/trips/{plan_id}")
             print(f"\nTest trip {plan_id} deleted.")

@@ -5,7 +5,7 @@ import BudgetCharts from "../components/BudgetCharts";
 import ChatPanel from "../components/ChatPanel";
 import Itinerary from "../components/Itinerary";
 import { AgentLog } from "../components/AgentRoom";
-import { getCompare, getExplain, getPlan, pdfUrl } from "../lib/api";
+import { downloadPdf, getCompare, getExplain, getPlan } from "../lib/api";
 import { money, STATUS_LABEL } from "../lib/format";
 
 const TABS = [
@@ -22,6 +22,8 @@ export default function TripDashboard() {
   const [tab, setTab] = useState("overview");
   const [extra, setExtra] = useState({});
   const [error, setError] = useState(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +46,19 @@ export default function TripDashboard() {
     if (tab === "why" && !extra.why) getExplain(planId).then((w) => setExtra((e) => ({ ...e, why: w }))).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, plan?.budget, planId]);
+
+  const handleDownloadPdf = async () => {
+    setDownloadingPdf(true);
+    setPdfError(null);
+    try {
+      const title = plan?.selected_destination?.name?.split(",")[0] || plan?.title || "";
+      await downloadPdf(planId, title);
+    } catch (err) {
+      setPdfError(err.message);
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   if (error) {
     return (
@@ -75,18 +90,28 @@ export default function TripDashboard() {
               {req.start_date} → {req.end_date} · {req.duration_days} days · {req.travellers} traveller(s) · {STATUS_LABEL[plan.final_status] ?? plan.final_status}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link to="/trips" className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs text-sand-200 hover:border-white/40">
               My trips
             </Link>
             <Link to={`/map?plan=${planId}`} className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs text-sand-200 hover:border-white/40">
               <MapIcon className="h-3.5 w-3.5" /> Map
             </Link>
-            <a href={pdfUrl(planId)} download className="inline-flex items-center gap-2 rounded-full bg-saffron-400 px-4 py-2 text-xs font-bold text-ink-950 hover:bg-saffron-500">
-              <Download className="h-3.5 w-3.5" /> PDF
-            </a>
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={handleDownloadPdf}
+              className="inline-flex items-center gap-2 rounded-full bg-saffron-400 px-4 py-2 text-xs font-bold text-ink-950 hover:bg-saffron-500 disabled:opacity-50"
+            >
+              {downloadingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} PDF
+            </button>
           </div>
         </div>
+        {pdfError && (
+          <div className="mx-auto mt-3 max-w-7xl">
+            <p role="alert" className="rounded-xl border border-red-400/30 bg-red-400/5 px-4 py-2 text-xs text-red-200">{pdfError}</p>
+          </div>
+        )}
       </header>
 
       <div className="mx-auto grid max-w-7xl gap-6 px-6 py-6 lg:grid-cols-[1fr_380px]">

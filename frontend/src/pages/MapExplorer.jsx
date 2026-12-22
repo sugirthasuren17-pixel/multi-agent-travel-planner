@@ -20,6 +20,7 @@ export default function MapExplorer() {
   const [focus, setFocus] = useState({ points: pointsForView(sampleTrip, null) });
   const [status, setStatus] = useState({ kind: "idle" });
   const [planIdInput, setPlanIdInput] = useState(params.get("plan") ?? "");
+  const [showLegend, setShowLegend] = useState(false);
 
   const showData = (next, src) => {
     setData(next);
@@ -199,16 +200,28 @@ export default function MapExplorer() {
       <main className="relative min-h-[42vh] flex-1">
         <TripMap data={data} selectedDay={selectedDay} activeStop={activeStop} layers={layers} focus={focus} onSelectStop={selectStop} />
 
-        <div className="pointer-events-none absolute left-4 top-4 z-[1000] space-y-2 rounded-xl border border-white/10 bg-ink-900/85 px-3.5 py-3 text-[11px] text-sand-200 backdrop-blur">
-          <p className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full border border-sand-200 bg-sand-400" /> Attraction (OpenStreetMap)
-          </p>
-          <p className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full border-2 border-sky-300 bg-ink-900" /> Lodging, location only
-          </p>
-          <p className="flex items-center gap-2">
-            <span className="h-0.5 w-5 bg-saffron-400" /> {routeQuality === "routed" ? "Road route (OSRM)" : "Estimated route"}
-          </p>
+        <div className="absolute left-4 top-4 z-[1000]">
+          <button
+            type="button"
+            onClick={() => setShowLegend((v) => !v)}
+            className="rounded-full border border-white/15 bg-ink-900/90 px-3 py-1.5 text-[11px] font-medium text-sand-200 backdrop-blur hover:border-white/35"
+          >
+            {showLegend ? "Hide legend" : "Legend"}
+          </button>
+
+          {showLegend && (
+            <div className="pointer-events-none mt-2 space-y-2 rounded-xl border border-white/10 bg-ink-900/90 px-3.5 py-3 text-[11px] text-sand-200 backdrop-blur">
+              <p className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full border border-sand-200 bg-sand-400" /> Attraction (OpenStreetMap)
+              </p>
+              <p className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full border-2 border-sky-300 bg-ink-900" /> Lodging, location only
+              </p>
+              <p className="flex items-center gap-2">
+                <span className="h-0.5 w-5 bg-saffron-400" /> {routeQuality === "routed" ? "Road route (OSRM)" : "Estimated route"}
+              </p>
+            </div>
+          )}
         </div>
       </main>
     </div>

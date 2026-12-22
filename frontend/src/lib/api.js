@@ -66,6 +66,41 @@ export const duplicateTrip = async (planId) =>
 export const deleteTrip = async (planId) => parse(await authedFetch(`${API_URL}/trips/${enc(planId)}`, { method: "DELETE" }));
 export const pdfUrl = (planId) => `${API_URL}/trips/${enc(planId)}/pdf`;
 
+export async function downloadPdf(planId, fallbackTitle = "") {
+  const res = await authedFetch(pdfUrl(planId));
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") detail = body.detail;
+      else if (Array.isArray(body.detail)) detail = body.detail.map((d) => d.msg).join("; ");
+    } catch {
+      /* not JSON, keep HTTP status */
+    }
+    const err = new Error(detail);
+    err.status = res.status;
+    throw err;
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\r\n]+)/i);
+  const safeBase = (fallbackTitle || `trip-${planId}`)
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/gi, "-")
+    .replace(/^-+|-+$/g, "");
+  const filename = match?.[1] ? decodeURIComponent(match[1].replace(/"/g, "")) : `${safeBase || "trip"}.pdf`;
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename.endsWith(".pdf") ? filename : `${filename}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 // Sensible starting values for the planning form.
 export function defaultTripForm() {
   const day = (offset) => {

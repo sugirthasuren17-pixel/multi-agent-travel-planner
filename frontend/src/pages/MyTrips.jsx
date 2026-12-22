@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Copy, Download, FileText, Loader2, Pencil, Trash2 } from "lucide-react";
-import { deleteTrip, duplicateTrip, listTrips, pdfUrl, renameTrip } from "../lib/api";
+import { ArrowLeft, Copy, FileText, Loader2, Pencil, Trash2 } from "lucide-react";
+import { deleteTrip, downloadPdf, duplicateTrip, listTrips, renameTrip } from "../lib/api";
 import { money, STATUS_LABEL } from "../lib/format";
 
 const btn = "inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-xs text-sand-200 transition hover:border-white/30 disabled:opacity-40";
@@ -15,6 +15,7 @@ export default function MyTrips() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [editing, setEditing] = useState(null); // { id, title }
+  const [downloadingId, setDownloadingId] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -64,6 +65,19 @@ export default function MyTrips() {
     }
   };
 
+  const handleDownloadPdf = async (trip) => {
+    setDownloadingId(trip.plan_id);
+    setError(null);
+    try {
+      await downloadPdf(trip.plan_id, trip.title);
+      setNotice(`Downloaded PDF for "${trip.title}".`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-ink-950 px-6 py-10 text-sand-50">
       <div className="mx-auto max-w-4xl">
@@ -92,6 +106,7 @@ export default function MyTrips() {
         <ul className="mt-8 space-y-4">
           {(trips ?? []).map((trip) => {
             const isEditing = editing?.id === trip.plan_id;
+            const isDownloading = downloadingId === trip.plan_id;
             return (
               <li key={trip.plan_id} className="rounded-2xl border border-white/10 bg-ink-900/70 p-5" data-testid="trip-card">
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -125,9 +140,15 @@ export default function MyTrips() {
                     <button type="button" className={btn} aria-label={`Copy ${trip.title}`} onClick={() => copy(trip)}>
                       <Copy className="h-3.5 w-3.5" /> Copy
                     </button>
-                    <a href={pdfUrl(trip.plan_id)} download className={btn} aria-label={`Download PDF of ${trip.title}`}>
-                      <FileText className="h-3.5 w-3.5" /> PDF
-                    </a>
+                    <button
+                      type="button"
+                      disabled={isDownloading}
+                      onClick={() => handleDownloadPdf(trip)}
+                      className={btn}
+                      aria-label={`Download PDF of ${trip.title}`}
+                    >
+                      {isDownloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />} PDF
+                    </button>
                     <button type="button" className={`${btn} hover:border-red-400/50 hover:text-red-200`} aria-label={`Delete ${trip.title}`} onClick={() => remove(trip)}>
                       <Trash2 className="h-3.5 w-3.5" /> Delete
                     </button>
