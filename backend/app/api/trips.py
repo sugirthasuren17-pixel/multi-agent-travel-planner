@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from app.graph import chat, replan
@@ -7,6 +7,7 @@ from app.schemas.trip import TripRequest
 from app.services import chat_store, jobs, plan_store
 from app.services.compare import compare_destinations
 from app.services.explain import explain_plan
+from app.services import pdf_export
 from app.services.map_data import build_map_data
 from app.services.gemini import GeminiError
 
@@ -29,7 +30,7 @@ class BudgetBody(BaseModel):
 def _load(plan_id: str) -> dict:
     state = plan_store.get(plan_id)
     if state is None:
-        raise HTTPException(status_code=404, detail="Plan not found. Plans are kept in memory until Phase 10.")
+        raise HTTPException(status_code=404, detail="Plan not found.")
     return state
 
 
@@ -50,7 +51,7 @@ def start_job(request: TripRequest):
 def get_job(job_id: str):
     job = jobs.get(job_id)
     if job is None:
-        raise HTTPException(status_code=404, detail="Job not found. Jobs are kept in memory until Phase 10.")
+        raise HTTPException(status_code=404, detail="Job not found.")
     return {"job_id": job_id, **job}
 
 
@@ -94,7 +95,7 @@ def chat_with_plan(plan_id: str, body: ChatBody):
     try:
         return chat.handle_message(plan_id, body.message)
     except KeyError:
-        raise HTTPException(status_code=404, detail="Plan not found. Plans are kept in memory until Phase 10.")
+        raise HTTPException(status_code=404, detail="Plan not found.")
 
 
 @router.get("/{plan_id}/chat")
@@ -113,3 +114,50 @@ def compare(plan_id: str):
 def explain(plan_id: str):
     """How the agents reached each decision, in plain language."""
     return explain_plan(_load(plan_id))
+
+
+class TitleBody(BaseModel):
+    title: str = Field(max_length=120)
+
+
+@router.get("")
+def list_trips():
+    """Every saved trip, newest first."""
+    return {"trips": plan_store.list_trips()}
+
+
+@router.patch("/{plan_id}")
+def rename_trip(plan_id: str, body: TitleBody):
+    title = body.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="The title cannot be empty.")
+    if not plan_store.rename(plan_id, title):
+        raise HTTPException(status_code=404, detail="Trip not found.")
+    return {"plan_id": plan_id, "title": title}
+
+
+@router.post("/{plan_id}/duplicate", status_code=201)
+def duplicate_trip(plan_id: str):
+    """Copies a trip (plan only, not its chat) so you can try a different version."""
+    new_id = plan_store.duplicate(plan_id)
+    if new_id is None:
+        raise HTTPException(status_code=404, detail="Trip not found.")
+    return {"plan_id": new_id}
+
+
+@router.delete("/{plan_id}", status_code=204)
+def delete_trip(plan_id: str):
+    if not plan_store.delete(plan_id):
+        raise HTTPException(status_code=404, detail="Trip not found.")
+    return Response(status_code=204)
+
+
+@router.get("/{plan_id}/pdf")
+def download_pdf(plan_id: str):
+    """The itinerary as a PDF, with every figure labelled as an estimate."""
+    state = _load(plan_id)
+    return Response(
+        content=pdf_export.trip_pdf(state),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="wayfinder-{plan_id}.pdf"'},
+    )

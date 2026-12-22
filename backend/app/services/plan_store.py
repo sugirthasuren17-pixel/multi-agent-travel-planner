@@ -1,49 +1,129 @@
-"""Temporary in-memory storage for generated plans. Phase 10 replaces this with the database."""
-import threading
+"""Saved trips in the database: create, read, update (with undo), list, rename, duplicate and delete."""
+import json
 import uuid
-from collections import OrderedDict
 
-MAX_PLANS = 50
+from app.db import database as db
+from app.db.database import Trip
+from app.services.serialize import decode, encode
+
 MAX_UNDO = 5
-_plans: "OrderedDict[str, dict]" = OrderedDict()
-_history: dict[str, list[dict]] = {}  # earlier versions of each plan, for undo
-_lock = threading.Lock()
+COPY_FIELDS = ("origin", "destination", "start_date", "end_date", "budget", "currency", "final_status", "state_json")
 
 
-def save(state: dict) -> str:
+def _title_for(state: dict) -> str:
+    req = state["request"]
+    dest = state.get("selected_destination")
+    if dest:
+        return f"{dest.name.split(',')[0]}, {req.start_date:%d %b %Y}"[:200]
+    return f"Trip from {req.origin}"[:200]
+
+
+def _columns(state: dict) -> dict:
+    req = state["request"]
+    dest = state.get("selected_destination")
+    return {
+        "origin": req.origin[:200],
+        "destination": (dest.name if dest else "")[:200],
+        "start_date": req.start_date.isoformat(),
+        "end_date": req.end_date.isoformat(),
+        "budget": req.budget,
+        "currency": req.currency,
+        "final_status": state.get("final_status") or "",
+        "state_json": encode(state),
+    }
+
+
+def _summary(row: Trip) -> dict:
+    return {
+        "plan_id": row.id, "title": row.title, "origin": row.origin, "destination": row.destination,
+        "start_date": row.start_date, "end_date": row.end_date, "budget": row.budget, "currency": row.currency,
+        "final_status": row.final_status, "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat(),
+    }
+
+
+def save(state: dict, title: str | None = None) -> str:
     plan_id = uuid.uuid4().hex[:12]
-    with _lock:
-        _plans[plan_id] = state
-        while len(_plans) > MAX_PLANS:
-            oldest, _ = _plans.popitem(last=False)
-            _history.pop(oldest, None)
+    with db.session() as s:
+        s.add(Trip(id=plan_id, title=(title or _title_for(state))[:200], history_json="[]", **_columns(state)))
+        s.commit()
     return plan_id
 
 
 def get(plan_id: str) -> dict | None:
-    with _lock:
-        return _plans.get(plan_id)
+    with db.session() as s:
+        row = s.get(Trip, plan_id)
+        return decode(row.state_json) if row else None
 
 
 def update(plan_id: str, state: dict) -> None:
-    """Replaces the plan and remembers the previous version so the change can be undone."""
-    with _lock:
-        if plan_id in _plans:
-            stack = _history.setdefault(plan_id, [])
-            stack.append(_plans[plan_id])
-            del stack[:-MAX_UNDO]
-            _plans[plan_id] = state
+    """Saves a new version of the plan and keeps the previous one so it can be undone."""
+    with db.session() as s:
+        row = s.get(Trip, plan_id)
+        if row is None:
+            return
+        history = (json.loads(row.history_json) + [row.state_json])[-MAX_UNDO:]
+        for key, value in _columns(state).items():
+            setattr(row, key, value)
+        row.history_json = json.dumps(history)
+        row.updated_at = db.utcnow()
+        s.commit()
 
 
 def can_undo(plan_id: str) -> bool:
-    with _lock:
-        return bool(_history.get(plan_id))
+    with db.session() as s:
+        row = s.get(Trip, plan_id)
+        return bool(row and json.loads(row.history_json))
 
 
 def undo(plan_id: str) -> dict | None:
-    with _lock:
-        stack = _history.get(plan_id)
-        if not stack or plan_id not in _plans:
+    with db.session() as s:
+        row = s.get(Trip, plan_id)
+        if row is None:
             return None
-        _plans[plan_id] = stack.pop()
-        return _plans[plan_id]
+        history = json.loads(row.history_json)
+        if not history:
+            return None
+        previous = decode(history.pop())
+        row.history_json = json.dumps(history)
+        for key, value in _columns(previous).items():
+            setattr(row, key, value)
+        row.updated_at = db.utcnow()
+        s.commit()
+        return previous
+
+
+def list_trips() -> list[dict]:
+    with db.session() as s:
+        return [_summary(r) for r in s.query(Trip).order_by(Trip.updated_at.desc()).all()]
+
+
+def rename(plan_id: str, title: str) -> bool:
+    with db.session() as s:
+        row = s.get(Trip, plan_id)
+        if row is None:
+            return False
+        row.title = title[:200]
+        s.commit()
+        return True
+
+
+def delete(plan_id: str) -> bool:
+    with db.session() as s:
+        row = s.get(Trip, plan_id)
+        if row is None:
+            return False
+        s.delete(row)  # chat messages are removed with it
+        s.commit()
+        return True
+
+
+def duplicate(plan_id: str) -> str | None:
+    with db.session() as s:
+        row = s.get(Trip, plan_id)
+        if row is None:
+            return None
+        new_id = uuid.uuid4().hex[:12]
+        copy = Trip(id=new_id, title=(row.title + " (copy)")[:200], history_json="[]", **{f: getattr(row, f) for f in COPY_FIELDS})
+        s.add(copy)
+        s.commit()
+        return new_id

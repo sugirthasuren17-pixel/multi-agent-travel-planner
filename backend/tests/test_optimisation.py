@@ -213,7 +213,6 @@ def test_much_lower_budget_triggers_the_critic_loop(run):
 # ---------- API ----------
 @pytest.fixture
 def client(run, monkeypatch):
-    plan_store._plans.clear()
     state, _ = run(make_request())
     monkeypatch.setattr(trips, "run_trip", lambda request: state)
     monkeypatch.setattr(replan, "generate_structured", lambda *a, **k: cheap_day())

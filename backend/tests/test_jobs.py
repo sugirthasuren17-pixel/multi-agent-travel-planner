@@ -28,7 +28,6 @@ def request():
 
 @pytest.fixture(autouse=True)
 def clean():
-    plan_store._plans.clear()
     jobs._jobs.clear()
 
 

@@ -61,3 +61,14 @@ export function defaultTripRequest() {
   const form = defaultTripForm();
   return { ...form, destination: null, special_requirements: "" };
 }
+
+export const listTrips = async () => parse(await fetch(`${API_URL}/trips`));
+export const renameTrip = async (planId, title) =>
+  parse(await fetch(`${API_URL}/trips/${enc(planId)}`, json("PATCH", { title })));
+export const duplicateTrip = async (planId) =>
+  parse(await fetch(`${API_URL}/trips/${enc(planId)}/duplicate`, { method: "POST" }));
+export const deleteTrip = async (planId) => {
+  const res = await fetch(`${API_URL}/trips/${enc(planId)}`, { method: "DELETE" });
+  if (!res.ok) await parse(res); // reports the server's message
+};
+export const pdfUrl = (planId) => `${API_URL}/trips/${enc(planId)}/pdf`;

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Loader2, Map as MapIcon } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Map as MapIcon } from "lucide-react";
 import BudgetCharts from "../components/BudgetCharts";
 import ChatPanel from "../components/ChatPanel";
 import Itinerary from "../components/Itinerary";
 import { AgentLog } from "../components/AgentRoom";
-import { getCompare, getExplain, getPlan } from "../lib/api";
+import { getCompare, getExplain, getPlan, pdfUrl } from "../lib/api";
 import { money, STATUS_LABEL } from "../lib/format";
 
 const TABS = [
@@ -76,9 +76,15 @@ export default function TripDashboard() {
             </p>
           </div>
           <div className="flex gap-2">
+            <Link to="/trips" className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs text-sand-200 hover:border-white/40">
+              My trips
+            </Link>
             <Link to={`/map?plan=${planId}`} className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs text-sand-200 hover:border-white/40">
               <MapIcon className="h-3.5 w-3.5" /> Map
             </Link>
+            <a href={pdfUrl(planId)} download className="inline-flex items-center gap-2 rounded-full bg-saffron-400 px-4 py-2 text-xs font-bold text-ink-950 hover:bg-saffron-500">
+              <Download className="h-3.5 w-3.5" /> PDF
+            </a>
           </div>
         </div>
       </header>

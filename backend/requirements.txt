@@ -1,9 +1,1 @@
-fastapi
-uvicorn[standard]
-pydantic
-pydantic-settings
-python-dotenv
-langgraph
-google-genai
-httpx
-sqlalchemy
+reportlab

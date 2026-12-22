@@ -130,7 +130,6 @@ def test_map_data_survives_osrm_outage(run, monkeypatch):
 def test_map_endpoint(run, monkeypatch):
     state, _ = run(make_request())
     state = with_coordinates(state)
-    plan_store._plans.clear()
     plan_id = plan_store.save(state)
     monkeypatch.setattr(map_data, "geocode", lambda q: {"latitude": 13.08, "longitude": 80.27, "display_name": q})
     fake_osrm(monkeypatch)
