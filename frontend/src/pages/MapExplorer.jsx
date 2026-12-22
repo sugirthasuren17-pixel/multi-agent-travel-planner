@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Info, Loader2, Sparkles } from "lucide-react";
 import TripMap from "../components/map/TripMap";
 import DayPanel, { LayerToggles } from "../components/map/DayPanel";
-import { defaultTripRequest, getTripMap, planTrip } from "../lib/api";
+import { defaultTripRequest, getTripMap, startJob } from "../lib/api";
 import { formatDuration, formatKm, pointsForView, routeViewPoints, tripTotals } from "../lib/mapUtils";
 import sampleTrip from "../lib/sampleTrip.json";
 
@@ -11,6 +11,7 @@ const DEFAULT_LAYERS = { route: true, attractions: true, lodging: true, legs: tr
 
 export default function MapExplorer() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [data, setData] = useState(sampleTrip);
   const [source, setSource] = useState("sample");
   const [selectedDay, setSelectedDay] = useState(null);
@@ -18,9 +19,7 @@ export default function MapExplorer() {
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
   const [focus, setFocus] = useState({ points: pointsForView(sampleTrip, null) });
   const [status, setStatus] = useState({ kind: "idle" });
-  const [elapsed, setElapsed] = useState(0);
   const [planIdInput, setPlanIdInput] = useState(params.get("plan") ?? "");
-  const timer = useRef(null);
 
   const showData = (next, src) => {
     setData(next);
@@ -44,25 +43,19 @@ export default function MapExplorer() {
     }
   };
 
+  // Planning runs as a background job, so the browser never waits on one long request.
   const planLive = async () => {
     setStatus({ kind: "planning" });
-    setElapsed(0);
-    clearInterval(timer.current);
-    timer.current = setInterval(() => setElapsed((s) => s + 1), 1000);
     try {
-      const plan = await planTrip(defaultTripRequest());
-      clearInterval(timer.current);
-      setPlanIdInput(plan.plan_id);
-      await loadPlan(plan.plan_id);
+      const { job_id } = await startJob(defaultTripRequest());
+      navigate(`/plan/${job_id}`);
     } catch (error) {
-      clearInterval(timer.current);
       setStatus({ kind: "error", message: error.message });
     }
   };
 
   useEffect(() => {
     if (params.get("plan")) loadPlan(params.get("plan"));
-    return () => clearInterval(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -150,7 +143,7 @@ export default function MapExplorer() {
               <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-saffron-400" />
               <span>
                 {status.kind === "planning"
-                  ? `The agents are planning your trip… ${elapsed}s. This can take 1 to 3 minutes on the free AI tier.`
+                  ? "Starting the agents… you'll follow their progress on the next page."
                   : "Loading routes. The first load takes a few seconds."}
               </span>
             </div>

@@ -57,7 +57,9 @@ def configure(url: str) -> None:
     """Connects to a database and creates any missing tables. Tests point this at a temporary file."""
     global _engine, _session_factory
     is_sqlite = url.startswith("sqlite")
-    _engine = create_engine(url, connect_args={"check_same_thread": False} if is_sqlite else {}, future=True)
+    # The planner thread and web requests may write at the same moment: wait up to 15 s instead of failing.
+    connect_args = {"check_same_thread": False, "timeout": 15} if is_sqlite else {}
+    _engine = create_engine(url, connect_args=connect_args, future=True)
     if is_sqlite:
         @event.listens_for(_engine, "connect")
         def _enable_foreign_keys(dbapi_connection, _record):

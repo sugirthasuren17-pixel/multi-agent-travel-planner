@@ -24,8 +24,8 @@ Work in progress. Currently on **Phase 1: architecture and setup**.
 - [x] Phase 7: Maps and routing
 - [x] Phase 8: Advanced AI features
 - [x] Phase 9: Frontend dashboard
-- [ ] Phase 10: Database and trip management
-- [ ] Phase 11: Testing
+- [x] Phase 10: Database and trip management
+- [x] Phase 11: Testing
 - [ ] Phase 12: Deployment and docs
 
 ## Note

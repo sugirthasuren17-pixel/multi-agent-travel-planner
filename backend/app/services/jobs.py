@@ -23,6 +23,13 @@ def _entry_dict(entry) -> dict:
     return entry.model_dump() if hasattr(entry, "model_dump") else dict(entry)
 
 
+def _finish(job_id: str, **fields) -> None:
+    with _lock:
+        job = _jobs.get(job_id)  # may be gone if the list evicted it: the plan is still saved below
+        if job is not None:
+            job.update(fields, finished=time.time())
+
+
 def _run(job_id: str, request: TripRequest) -> None:
     initial = {"request": request, "agent_log": [], "critic_history": [], "revision_count": 0, "feedback": {}}
     seen = 0
@@ -30,20 +37,19 @@ def _run(job_id: str, request: TripRequest) -> None:
     try:
         for state in _stream(initial):
             final = state
-            new_entries = [_entry_dict(e) for e in state.get("agent_log", [])[seen:]]
-            seen = len(state.get("agent_log", []))
-            with _lock:
-                job = _jobs[job_id]
-                job["logs"].extend(new_entries)
-                if new_entries:
-                    job["stage"] = new_entries[-1]["agent"]
+            log = state.get("agent_log", [])
+            new_entries = [_entry_dict(e) for e in log[seen:]]
+            seen = len(log)
+            if new_entries:
+                with _lock:
+                    job = _jobs.get(job_id)
+                    if job is not None:
+                        job["logs"].extend(new_entries)
+                        job["stage"] = new_entries[-1]["agent"]
         plan_id = plan_store.save(final)
-        with _lock:
-            job = _jobs[job_id]
-            job.update(status="done", plan_id=plan_id, final_status=final.get("final_status"), finished=time.time())
+        _finish(job_id, status="done", plan_id=plan_id, final_status=final.get("final_status"))
     except Exception as exc:  # any unexpected failure is reported to the user, never silently lost
-        with _lock:
-            _jobs[job_id].update(status="failed", error=str(exc)[:300], finished=time.time())
+        _finish(job_id, status="failed", error=str(exc)[:300])
 
 
 def start(request: TripRequest) -> str:

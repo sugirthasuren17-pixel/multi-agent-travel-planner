@@ -106,6 +106,15 @@ describe("MapExplorer", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Goa" })).toBeInTheDocument());
   });
 
+  it("plans a live trip as a background job and opens the live page", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => ({ job_id: "j9" }) });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: /Plan a live trip/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/trips/jobs", expect.objectContaining({ method: "POST" })));
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/trips/plan")).toBe(false); // no long blocking request
+  });
+
   it("shows the server's message when the plan is missing", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 404, json: async () => ({ detail: "Plan not found. Plans are kept in memory until Phase 10." }) });
     const user = userEvent.setup();
