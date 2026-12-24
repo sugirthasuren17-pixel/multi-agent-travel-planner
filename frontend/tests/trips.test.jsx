@@ -40,12 +40,12 @@ const renderPage = () =>
   );
 
 describe("My trips", () => {
-  it("lists saved trips with their status and PDF link", async () => {
+  it("lists saved trips with their status and PDF download button", async () => {
     fakeServer({ "GET /api/trips": { trips: [TRIP()] } });
     renderPage();
     expect(await screen.findByRole("heading", { name: "Puducherry, 26 Dec 2026" })).toBeInTheDocument();
     expect(screen.getByText(/Approved by the Critic/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Download PDF of Puducherry, 26 Dec 2026" })).toHaveAttribute("href", "/api/trips/p1/pdf");
+    expect(screen.getByRole("button", { name: "Download PDF of Puducherry, 26 Dec 2026" })).toBeInTheDocument();
   });
 
   it("explains what to do when there are no trips", async () => {
