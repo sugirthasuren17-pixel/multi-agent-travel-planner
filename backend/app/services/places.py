@@ -1,3 +1,4 @@
+
 from app.config import settings
 from app.schemas.trip import Place
 from app.services import cache, http
@@ -36,16 +37,22 @@ def _build_query(lat: float, lon: float, radius_m: int, limit: int) -> str:
 def _parse(data: dict, limit: int) -> dict[str, list[Place]]:
     result: dict[str, list[Place]] = {"attractions": [], "lodging": []}
     seen: dict[str, set[str]] = {"attractions": set(), "lodging": set()}
+
     for element in data.get("elements", []):
         tags = element.get("tags", {})
         name = tags.get("name")
         point = element if "lat" in element else element.get("center", {})
+
         if not name or "lat" not in point:
             continue
+
         kind = "lodging" if tags.get("tourism") in LODGING_TYPES else "attractions"
+
         if name.lower() in seen[kind] or len(result[kind]) >= limit:
             continue
+
         seen[kind].add(name.lower())
+
         result[kind].append(
             Place(
                 name=name,
@@ -54,12 +61,21 @@ def _parse(data: dict, limit: int) -> dict[str, list[Place]]:
                 longitude=point["lon"],
             )
         )
+
     return result
 
 
-def _nominatim_fallback(lat: float, lon: float, radius_m: int, limit: int) -> dict[str, list[Place]]:
+def _nominatim_fallback(
+    lat: float,
+    lon: float,
+    radius_m: int,
+    limit: int,
+) -> dict[str, list[Place]]:
     """Best-effort coordinate lookup via Nominatim, strictly filtered to the destination area."""
-    headers = {"User-Agent": f"TravelPlannerStudentProject/0.1 ({settings.app_contact})"}
+    headers = {
+        "User-Agent": f"TravelPlannerStudentProject/0.1 ({settings.app_contact})"
+    }
+
     max_km = max((radius_m / 1000.0) * 2.5, 30.0)
     delta = max(max_km / 111.0, 0.25)
     viewbox = f"{lon - delta},{lat + delta},{lon + delta},{lat - delta}"
@@ -77,13 +93,22 @@ def _nominatim_fallback(lat: float, lon: float, radius_m: int, limit: int) -> di
             ("resort", "hotel"),
         ],
     }
-    result: dict[str, list[Place]] = {"attractions": [], "lodging": []}
-    seen: dict[str, set[str]] = {"attractions": set(), "lodging": set()}
+
+    result: dict[str, list[Place]] = {
+        "attractions": [],
+        "lodging": [],
+    }
+
+    seen: dict[str, set[str]] = {
+        "attractions": set(),
+        "lodging": set(),
+    }
 
     for kind, query_list in queries_by_kind.items():
         for q, category in query_list:
             if len(result[kind]) >= limit:
                 break
+
             try:
                 items = http.request_json(
                     "GET",
@@ -107,20 +132,34 @@ def _nominatim_fallback(lat: float, lon: float, radius_m: int, limit: int) -> di
                 continue
 
             for item in items:
-                raw_name = (item.get("display_name") or "").split(",")[0].strip()
+                raw_name = (
+                    item.get("display_name") or ""
+                ).split(",")[0].strip()
+
                 lat_s, lon_s = item.get("lat"), item.get("lon")
+
                 if not raw_name or lat_s is None or lon_s is None:
                     continue
+
                 lower_name = raw_name.lower()
-                if lower_name in GENERIC_NAMES or lower_name in seen[kind] or len(result[kind]) >= limit:
+
+                if (
+                    lower_name in GENERIC_NAMES
+                    or lower_name in seen[kind]
+                    or len(result[kind]) >= limit
+                ):
                     continue
+
                 try:
                     p_lat, p_lon = float(lat_s), float(lon_s)
                 except (TypeError, ValueError):
                     continue
+
                 if haversine_km(lat, lon, p_lat, p_lon) > max_km:
                     continue
+
                 seen[kind].add(lower_name)
+
                 result[kind].append(
                     Place(
                         name=raw_name,
@@ -133,53 +172,104 @@ def _nominatim_fallback(lat: float, lon: float, radius_m: int, limit: int) -> di
     return result
 
 
-def find_all_places(lat: float, lon: float, radius_m: int = 8000, limit: int = 25) -> dict[str, list[Place]]:
-    """Real named attractions and lodging from OpenStreetMap (Overpass), with a Nominatim fallback."""
+def find_all_places(
+    lat: float,
+    lon: float,
+    radius_m: int = 8000,
+    limit: int = 25,
+) -> dict[str, list[Place]]:
+    """Get attractions and lodging from Overpass, with a Nominatim fallback."""
+
     key = f"{lat:.3f},{lon:.3f},{radius_m},{limit}"
+
     cached = cache.get("overpass", key)
+
     if cached is not cache.MISS:
-        parsed = {kind: [Place.model_validate(p) for p in items] for kind, items in cached.items()}
+        parsed = {
+            kind: [Place.model_validate(p) for p in items]
+            for kind, items in cached.items()
+        }
+
         if parsed.get("attractions") or parsed.get("lodging"):
             return parsed
 
-    headers = {"User-Agent": f"TravelPlannerStudentProject/0.1 ({settings.app_contact})"}
+    # Stop repeated requests while all Overpass servers are in cooldown.
+    if cache.get("overpass_down", key) is not cache.MISS:
+        raise ServiceError(
+            "overpass: skipping server requests (cooldown active)"
+        )
+
+    headers = {
+        "User-Agent": f"TravelPlannerStudentProject/0.1 ({settings.app_contact})"
+    }
+
     query = _build_query(lat, lon, radius_m, limit)
     failures = []
 
-    if cache.get("overpass_down", key) is cache.MISS:
-        for url in _servers():
-            try:
-                data = http.request_json(
-                    "POST",
-                    url,
-                    service="overpass",
-                    headers=headers,
-                    timeout=30.0,
-                    retries=2,
-                    data={"data": query},
-                )
-            except ServiceError as exc:
-                failures.append(str(exc))
-                continue
-            result = _parse(data, limit)
-            if result["attractions"] or result["lodging"]:
-                cache.put("overpass", key, {k: [p.model_dump() for p in v] for k, v in result.items()}, PLACES_TTL)
-                return result
-            break
+    for url in _servers():
+        try:
+            data = http.request_json(
+                "POST",
+                url,
+                service="overpass",
+                headers=headers,
+                timeout=30.0,
+                retries=2,
+                data={"data": query},
+            )
 
-        cache.put("overpass_down", key, True, DOWN_TTL)
+        except ServiceError as exc:
+            failures.append(str(exc))
+            continue
 
+        result = _parse(data, limit)
+
+        if result["attractions"] or result["lodging"]:
+            cache.put(
+                "overpass",
+                key,
+                {
+                    k: [p.model_dump() for p in v]
+                    for k, v in result.items()
+                },
+                PLACES_TTL,
+            )
+            return result
+
+        break
+
+    # Remember that all Overpass servers failed.
+    cache.put("overpass_down", key, True, DOWN_TTL)
+
+    # Try Nominatim as a fallback.
     fallback = _nominatim_fallback(lat, lon, radius_m, limit)
+
     if fallback["attractions"] or fallback["lodging"]:
-        cache.put("overpass", key, {k: [p.model_dump() for p in v] for k, v in fallback.items()}, 3600)
+        cache.put(
+            "overpass",
+            key,
+            {
+                k: [p.model_dump() for p in v]
+                for k, v in fallback.items()
+            },
+            3600,
+        )
         return fallback
 
     raise ServiceError(
-        f"overpass: all {len(failures)} server(s) failed ({failures[-1] if failures else 'cooldown active'})"
+        f"overpass: all {len(failures)} server(s) failed "
+        f"({failures[-1] if failures else 'no servers configured'})"
     )
 
 
-def find_places(lat: float, lon: float, kind: str, radius_m: int = 8000, limit: int = 25) -> list[Place]:
+def find_places(
+    lat: float,
+    lon: float,
+    kind: str,
+    radius_m: int = 8000,
+    limit: int = 25,
+) -> list[Place]:
     if kind not in FILTERS:
         raise ValueError(f"kind must be one of {list(FILTERS)}")
+
     return find_all_places(lat, lon, radius_m, limit)[kind]
