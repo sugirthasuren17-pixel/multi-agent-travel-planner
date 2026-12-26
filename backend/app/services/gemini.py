@@ -33,7 +33,10 @@ class GeminiError(Exception):
 def _get_client() -> genai.Client:
     global _client
     if _client is None:
-        _client = genai.Client(api_key=settings.gemini_api_key)
+        _client = genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(timeout=30_000),
+        )
     return _client
 
 
@@ -43,19 +46,23 @@ def _get_freellm_client() -> OpenAI:
         _freellm_client = OpenAI(
             api_key=settings.freellmapi_key,
             base_url=settings.freellmapi_base_url,
+            timeout=30.0,
+            max_retries=0,
         )
     return _freellm_client
 
 
 def _wait_turn() -> None:
     global _last_call
+    # Reserve a request slot while holding the lock, but sleep outside it.
+    # This keeps the configured start-time spacing without blocking other workers.
     with _lock:
-        wait = settings.gemini_min_interval_seconds - (
-            time.monotonic() - _last_call
-        )
-        if wait > 0:
-            _sleep(wait)
-        _last_call = time.monotonic()
+        now = time.monotonic()
+        scheduled = max(now, _last_call + settings.gemini_min_interval_seconds)
+        _last_call = scheduled
+        wait = scheduled - now
+    if wait > 0:
+        _sleep(wait)
 
 
 def _retry_delay(exc: Exception) -> float | None:
@@ -181,7 +188,7 @@ def generate_structured(
     prompt: str,
     schema: type[T],
     system: str | None = None,
-    retries: int = 4,
+    retries: int = 3,
 ) -> T:
     global _thinking_disabled
 
@@ -216,7 +223,11 @@ def generate_structured(
         if not settings.freellmapi_key:
             raise GeminiError("FREELLMAPI_KEY is not set")
 
-        for attempt in range(1, min(retries, 3) + 1):
+        # In auto mode, fail over promptly instead of spending several retries
+        # on a provider that may be unavailable. Explicit FreeLLMAPI mode keeps
+        # one retry before falling back to Gemini when a Gemini key is present.
+        provider_attempts = 1 if settings.llm_provider == "auto" else min(retries, 2)
+        for attempt in range(1, provider_attempts + 1):
             cache.bump("gemini", "call")
 
             try:
@@ -236,7 +247,7 @@ def generate_structured(
                 last_error = exc
                 cache.bump("gemini", "error")
 
-                if attempt < min(retries, 3):
+                if attempt < provider_attempts:
                     cache.bump("gemini", "retry")
                     _sleep(
                         BACKOFF_SECONDS[
