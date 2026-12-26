@@ -355,26 +355,78 @@ def test_gemini_cache_reuses_identical_prompts(monkeypatch):
     assert count["n"] == 1
 
 
-def test_auto_provider_fails_over_to_gemini_after_one_free_api_failure(monkeypatch):
+def test_auto_provider_falls_back_to_freellmapi_after_gemini_quota_error(monkeypatch):
     monkeypatch.setattr(settings, "llm_provider", "auto")
     monkeypatch.setattr(settings, "freellmapi_key", "test-free-key")
-    calls = {"freellmapi": 0, "gemini": 0}
+    calls = {"gemini": 0, "freellmapi": 0}
 
-    def fail_free(*args):
-        calls["freellmapi"] += 1
-        raise RuntimeError("provider temporarily unavailable")
-
-    def succeed_gemini(model, prompt, schema, system):
+    def fail_gemini(*args):
         calls["gemini"] += 1
-        return Reply(text="fallback worked")
+        raise RuntimeError("429 RESOURCE_EXHAUSTED per day quota")
 
-    monkeypatch.setattr(gemini, "_call_freellmapi", fail_free)
-    monkeypatch.setattr(gemini, "_call", succeed_gemini)
+    def succeed_free(*args):
+        calls["freellmapi"] += 1
+        return Reply(text="FreeLLMAPI fallback worked")
+
+    monkeypatch.setattr(gemini, "_call", fail_gemini)
+    monkeypatch.setattr(gemini, "_call_freellmapi", succeed_free)
 
     result = gemini.generate_structured("p", Reply)
 
-    assert result.text == "fallback worked"
-    assert calls == {"freellmapi": 1, "gemini": 1}
+    assert result.text == "FreeLLMAPI fallback worked"
+    assert calls == {"gemini": 1, "freellmapi": 1}
+
+
+def test_auto_provider_falls_back_to_freellmapi_after_gemini_timeout(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "auto")
+    monkeypatch.setattr(settings, "freellmapi_key", "test-free-key")
+    monkeypatch.setattr(
+        gemini, "_call",
+        lambda *args: (_ for _ in ()).throw(RuntimeError("504 DEADLINE_EXCEEDED")),
+    )
+    monkeypatch.setattr(
+        gemini, "_call_freellmapi",
+        lambda *args: Reply(text="recovered"),
+    )
+
+    assert gemini.generate_structured("p", Reply).text == "recovered"
+
+
+def test_auto_provider_reports_both_provider_errors(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "auto")
+    monkeypatch.setattr(settings, "freellmapi_key", "test-free-key")
+    monkeypatch.setattr(
+        gemini, "_call",
+        lambda *args: (_ for _ in ()).throw(RuntimeError("Gemini quota exhausted")),
+    )
+    monkeypatch.setattr(
+        gemini, "_call_freellmapi",
+        lambda *args: (_ for _ in ()).throw(RuntimeError("FreeLLMAPI unavailable")),
+    )
+
+    with pytest.raises(gemini.GeminiError) as exc:
+        gemini.generate_structured("p", Reply)
+    assert "Gemini" in str(exc.value)
+    assert "Gemini quota exhausted" in str(exc.value)
+    assert "FreeLLMAPI: FreeLLMAPI unavailable" in str(exc.value)
+
+
+def test_explicit_gemini_provider_does_not_switch_to_freellmapi(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "freellmapi_key", "test-free-key")
+    free_calls = []
+    monkeypatch.setattr(
+        gemini, "_call",
+        lambda *args: (_ for _ in ()).throw(RuntimeError("Gemini unavailable")),
+    )
+    monkeypatch.setattr(
+        gemini, "_call_freellmapi",
+        lambda *args: free_calls.append(True) or Reply(text="unexpected"),
+    )
+
+    with pytest.raises(gemini.GeminiError):
+        gemini.generate_structured("p", Reply)
+    assert free_calls == []
 
 
 def test_gemini_requires_api_key(monkeypatch):
