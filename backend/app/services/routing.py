@@ -21,11 +21,14 @@ _sleep = time.sleep
 
 def _pace() -> None:
     global _last_call
+    # Reserve a paced request slot without sleeping while holding the lock.
     with _lock:
-        wait = MIN_INTERVAL_SECONDS - (time.monotonic() - _last_call)
-        if wait > 0:
-            _sleep(wait)
-        _last_call = time.monotonic()
+        now = time.monotonic()
+        scheduled = max(now, _last_call + MIN_INTERVAL_SECONDS)
+        _last_call = scheduled
+        wait = scheduled - now
+    if wait > 0:
+        _sleep(wait)
 
 
 def get_route(lat1: float, lon1: float, lat2: float, lon2: float) -> RouteResult:
@@ -39,7 +42,10 @@ def get_route(lat1: float, lon1: float, lat2: float, lon2: float) -> RouteResult
     headers = {"User-Agent": f"TravelPlannerStudentProject/0.1 ({settings.app_contact})"}
     _pace()
     try:
-        data = http.request_json("GET", url, service="osrm", params={"overview": "false"}, headers=headers)
+        data = http.request_json(
+            "GET", url, service="osrm", params={"overview": "false"},
+            headers=headers, timeout=8.0, retries=1,
+        )
         if data.get("code") != "Ok":
             raise KeyError(data.get("code"))
         route = data["routes"][0]

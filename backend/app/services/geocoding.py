@@ -23,18 +23,24 @@ def geocode(query: str) -> dict | None:
         return cached
 
     headers = {"User-Agent": f"TravelPlannerStudentProject/0.1 ({settings.app_contact})"}
+    # Reserve a rate-limit slot under the lock, then wait without blocking
+    # other workers from scheduling their own requests.
     with _lock:
-        wait = 1.1 - (time.monotonic() - _last_call)
-        if wait > 0:
-            _sleep(wait)
-        _last_call = time.monotonic()
-        try:
-            results = http.request_json(
-                "GET", NOMINATIM_URL, service="nominatim", headers=headers,
-                params={"q": query, "format": "jsonv2", "limit": 1},
-            )
-        except ServiceError:
-            return None  # failures are not cached, so the next run tries again
+        now = time.monotonic()
+        scheduled = max(now, _last_call + 1.1)
+        _last_call = scheduled
+        wait = scheduled - now
+    if wait > 0:
+        _sleep(wait)
+
+    try:
+        results = http.request_json(
+            "GET", NOMINATIM_URL, service="nominatim", headers=headers,
+            params={"q": query, "format": "jsonv2", "limit": 1},
+            timeout=6.0, retries=1,
+        )
+    except ServiceError:
+        return None  # failures are not cached, so the next run tries again
 
     if not results:
         cache.put("nominatim", key, None, NOT_FOUND_TTL)

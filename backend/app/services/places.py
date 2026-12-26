@@ -1,4 +1,6 @@
 
+import time
+
 from app.config import settings
 from app.schemas.trip import Place
 from app.services import cache, http
@@ -98,6 +100,9 @@ def _nominatim_fallback(
         "attractions": [],
         "lodging": [],
     }
+    # Nominatim is a best-effort fallback. Bound its total work so a slow
+    # public geocoder cannot hold the entire trip-planning workflow indefinitely.
+    deadline = time.monotonic() + 15.0
 
     seen: dict[str, set[str]] = {
         "attractions": set(),
@@ -106,7 +111,7 @@ def _nominatim_fallback(
 
     for kind, query_list in queries_by_kind.items():
         for q, category in query_list:
-            if len(result[kind]) >= limit:
+            if len(result[kind]) >= limit or time.monotonic() >= deadline:
                 break
 
             try:
@@ -115,7 +120,7 @@ def _nominatim_fallback(
                     NOMINATIM_URL,
                     service="nominatim",
                     headers=headers,
-                    timeout=12.0,
+                    timeout=5.0,
                     retries=1,
                     params={
                         "q": q,
@@ -213,8 +218,8 @@ def find_all_places(
                 url,
                 service="overpass",
                 headers=headers,
-                timeout=30.0,
-                retries=2,
+                timeout=10.0,
+                retries=1,
                 data={"data": query},
             )
 

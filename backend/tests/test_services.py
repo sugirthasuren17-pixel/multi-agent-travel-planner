@@ -143,7 +143,8 @@ def test_geocode_caches_not_found_but_not_failures(monkeypatch):
     calls2 = fake_network(monkeypatch, lambda r: httpx.Response(500))
     assert geocoding.geocode("Failing place") is None
     assert geocoding.geocode("Failing place") is None
-    assert len(calls2) == 6
+    # One bounded network attempt per call; failures are not cached.
+    assert len(calls2) == 2
 
 
 # ---------- weather ----------
@@ -352,6 +353,28 @@ def test_gemini_cache_reuses_identical_prompts(monkeypatch):
     assert gemini.generate_structured("same", Reply).text == "cached me"
     assert gemini.generate_structured("same", Reply).text == "cached me"
     assert count["n"] == 1
+
+
+def test_auto_provider_fails_over_to_gemini_after_one_free_api_failure(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "auto")
+    monkeypatch.setattr(settings, "freellmapi_key", "test-free-key")
+    calls = {"freellmapi": 0, "gemini": 0}
+
+    def fail_free(*args):
+        calls["freellmapi"] += 1
+        raise RuntimeError("provider temporarily unavailable")
+
+    def succeed_gemini(model, prompt, schema, system):
+        calls["gemini"] += 1
+        return Reply(text="fallback worked")
+
+    monkeypatch.setattr(gemini, "_call_freellmapi", fail_free)
+    monkeypatch.setattr(gemini, "_call", succeed_gemini)
+
+    result = gemini.generate_structured("p", Reply)
+
+    assert result.text == "fallback worked"
+    assert calls == {"freellmapi": 1, "gemini": 1}
 
 
 def test_gemini_requires_api_key(monkeypatch):
