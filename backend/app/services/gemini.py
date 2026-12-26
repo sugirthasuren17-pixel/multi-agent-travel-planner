@@ -192,128 +192,103 @@ def generate_structured(
 ) -> T:
     global _thinking_disabled
 
-    use_freellmapi = (
-        settings.llm_provider == "freellmapi"
-        or (
-            settings.llm_provider == "auto"
-            and bool(settings.freellmapi_key)
-        )
-    )
+    auto_mode = settings.llm_provider == "auto"
+    explicit_freellm = settings.llm_provider == "freellmapi"
+    has_gemini = bool(settings.gemini_api_key)
+    has_freellm = bool(settings.freellmapi_key)
 
-    key = ""
+    if explicit_freellm and not has_freellm:
+        raise GeminiError("FREELLMAPI_KEY is not set")
+    if not has_gemini and not has_freellm:
+        raise GeminiError("Configure GEMINI_API_KEY or FREELLMAPI_KEY")
+
+    # Auto mode always prefers Gemini when configured, then switches to
+    # FreeLLMAPI after a Gemini timeout, quota error, or other provider failure.
+    # Explicit provider selections retain their requested primary provider.
+    primary = "freellmapi" if explicit_freellm or (auto_mode and not has_gemini) else "gemini"
     active_model = (
         settings.freellmapi_model or "auto"
-        if use_freellmapi
+        if primary == "freellmapi"
         else settings.gemini_model
     )
 
+    key = ""
     if settings.gemini_cache_enabled:
         key = hashlib.sha256(
-            f"{active_model}|{schema.__name__}|{system}|{prompt}".encode()
+            f"{settings.llm_provider}|{active_model}|{schema.__name__}|{system}|{prompt}".encode()
         ).hexdigest()
-
         cached = cache.get("gemini", key)
         if cached is not cache.MISS:
             return schema.model_validate(cached)
 
-    last_error: Exception | None = None
+    provider_errors: list[str] = []
 
-    # 1. Try FreeLLMAPI first when enabled.
-    if use_freellmapi:
-        if not settings.freellmapi_key:
-            raise GeminiError("FREELLMAPI_KEY is not set")
+    def save_result(result: T) -> T:
+        if settings.gemini_cache_enabled:
+            cache.put(
+                "gemini",
+                key,
+                result.model_dump(mode="json"),
+                CACHE_TTL,
+            )
+        return result
 
-        # In auto mode, fail over promptly instead of spending several retries
-        # on a provider that may be unavailable. Explicit FreeLLMAPI mode keeps
-        # one retry before falling back to Gemini when a Gemini key is present.
-        provider_attempts = 1 if settings.llm_provider == "auto" else min(retries, 2)
-        for attempt in range(1, provider_attempts + 1):
-            cache.bump("gemini", "call")
+    def try_freellmapi() -> T | None:
+        if not has_freellm:
+            provider_errors.append("FreeLLMAPI: FREELLMAPI_KEY is not set")
+            return None
+        cache.bump("gemini", "call")
+        try:
+            return save_result(_call_freellmapi(prompt, schema, system))
+        except Exception as exc:
+            cache.bump("gemini", "error")
+            provider_errors.append(f"FreeLLMAPI: {exc}")
+            return None
 
-            try:
-                result = _call_freellmapi(prompt, schema, system)
+    if primary == "freellmapi":
+        result = try_freellmapi()
+        if result is not None:
+            return result
+        if not has_gemini:
+            raise GeminiError("; ".join(provider_errors))
 
-                if settings.gemini_cache_enabled:
-                    cache.put(
-                        "gemini",
-                        key,
-                        result.model_dump(mode="json"),
-                        CACHE_TTL,
-                    )
+    if has_gemini:
+        models = [
+            model
+            for model in (settings.gemini_model, settings.gemini_fallback_model)
+            if model
+        ]
+        # In automatic mode, do not waste the remaining trip-planning time
+        # retrying a provider that has timed out or exhausted its quota.
+        gemini_attempts = 1 if auto_mode else max(1, retries)
+        for model in models:
+            for attempt in range(1, gemini_attempts + 1):
+                _wait_turn()
+                cache.bump("gemini", "call")
+                try:
+                    return save_result(_call(model, prompt, schema, system))
+                except Exception as exc:
+                    cache.bump("gemini", "error")
+                    provider_errors.append(f"Gemini ({model}): {exc}")
+                    if _skip_model(exc):
+                        break
+                    if "thinking" in str(exc).lower() and not _thinking_disabled:
+                        _thinking_disabled = True
+                        continue
+                    if attempt < gemini_attempts:
+                        cache.bump("gemini", "retry")
+                        _sleep(
+                            _retry_delay(exc)
+                            or BACKOFF_SECONDS[
+                                min(attempt - 1, len(BACKOFF_SECONDS) - 1)
+                            ]
+                        )
 
-                return result
-
-            except Exception as exc:
-                last_error = exc
-                cache.bump("gemini", "error")
-
-                if attempt < provider_attempts:
-                    cache.bump("gemini", "retry")
-                    _sleep(
-                        BACKOFF_SECONDS[
-                            min(attempt - 1, len(BACKOFF_SECONDS) - 1)
-                        ]
-                    )
-
-        if not settings.gemini_api_key:
-            raise GeminiError(f"FreeLLMAPI failed: {last_error}")
-
-    # 2. Gemini primary or fallback.
-    if not settings.gemini_api_key:
-        raise GeminiError("GEMINI_API_KEY is not set")
-
-    models = [
-        model
-        for model in (
-            settings.gemini_model,
-            settings.gemini_fallback_model,
-        )
-        if model
-    ]
-
-    for model in models:
-        for attempt in range(1, retries + 1):
-            _wait_turn()
-            cache.bump("gemini", "call")
-
-            try:
-                result = _call(model, prompt, schema, system)
-
-            except Exception as exc:
-                last_error = exc
-                cache.bump("gemini", "error")
-
-                if _skip_model(exc):
-                    break
-
-                if (
-                    "thinking" in str(exc).lower()
-                    and not _thinking_disabled
-                ):
-                    _thinking_disabled = True
-                    continue
-
-                if attempt < retries:
-                    cache.bump("gemini", "retry")
-                    _sleep(
-                        _retry_delay(exc)
-                        or BACKOFF_SECONDS[
-                            min(attempt - 1, len(BACKOFF_SECONDS) - 1)
-                        ]
-                    )
-
-                continue
-
-            if settings.gemini_cache_enabled:
-                cache.put(
-                    "gemini",
-                    key,
-                    result.model_dump(mode="json"),
-                    CACHE_TTL,
-                )
-
+    # Auto mode falls back to FreeLLMAPI after Gemini errors. Explicit Gemini
+    # mode also uses it as a safety fallback when a key is configured.
+    if has_freellm and primary != "freellmapi":
+        result = try_freellmapi()
+        if result is not None:
             return result
 
-    raise GeminiError(
-        f"Gemini failed on {', '.join(models)}: {last_error}"
-    )
+    raise GeminiError("; ".join(provider_errors) or "No AI provider is configured")
