@@ -143,7 +143,8 @@ def test_geocode_caches_not_found_but_not_failures(monkeypatch):
     calls2 = fake_network(monkeypatch, lambda r: httpx.Response(500))
     assert geocoding.geocode("Failing place") is None
     assert geocoding.geocode("Failing place") is None
-    assert len(calls2) == 6
+    # One bounded network attempt per call; failures are not cached.
+    assert len(calls2) == 2
 
 
 # ---------- weather ----------
