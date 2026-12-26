@@ -284,9 +284,9 @@ def generate_structured(
                             ]
                         )
 
-    # Auto mode falls back to FreeLLMAPI after Gemini errors. Explicit Gemini
-    # mode also uses it as a safety fallback when a key is configured.
-    if has_freellm and primary != "freellmapi":
+    # Only automatic mode switches from Gemini to FreeLLMAPI. Explicit Gemini
+    # mode remains Gemini-only; explicit FreeLLMAPI mode remains FreeLLMAPI-first.
+    if auto_mode and has_freellm and primary != "freellmapi":
         result = try_freellmapi()
         if result is not None:
             return result
