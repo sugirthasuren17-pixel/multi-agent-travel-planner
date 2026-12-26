@@ -200,7 +200,9 @@ def generate_structured(
     if explicit_freellm and not has_freellm:
         raise GeminiError("FREELLMAPI_KEY is not set")
     if not has_gemini and not has_freellm:
-        raise GeminiError("Configure GEMINI_API_KEY or FREELLMAPI_KEY")
+        if settings.llm_provider == "freellmapi":
+            raise GeminiError("FREELLMAPI_KEY is not set")
+        raise GeminiError("GEMINI_API_KEY is not set")
 
     # Auto mode always prefers Gemini when configured, then switches to
     # FreeLLMAPI after a Gemini timeout, quota error, or other provider failure.
