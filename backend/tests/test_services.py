@@ -289,6 +289,58 @@ def test_overpass_parses_nodes_and_ways_and_dedupes(monkeypatch):
     assert len(calls) == 1
 
 
+def test_overpass_rejects_road_names_but_keeps_real_attractions():
+    payload = {
+        "elements": [
+            {
+                "type": "node",
+                "lat": 10.1,
+                "lon": 77.0,
+                "tags": {
+                    "name": "Kochi - Dhanushkodi Road",
+                    "tourism": "attraction",
+                },
+            },
+            {
+                "type": "node",
+                "lat": 10.2,
+                "lon": 77.1,
+                "tags": {
+                    "name": "Echo Point",
+                    "tourism": "viewpoint",
+                },
+            },
+        ]
+    }
+
+    parsed = places._parse(payload, limit=25)
+
+    assert [place.name for place in parsed["attractions"]] == ["Echo Point"]
+
+
+def test_overpass_keeps_named_attraction_with_valid_coordinates():
+    payload = {
+        "elements": [
+            {
+                "type": "node",
+                "lat": 10.2,
+                "lon": 77.1,
+                "tags": {
+                    "name": "Attukad Waterfalls",
+                    "tourism": "attraction",
+                },
+            }
+        ]
+    }
+
+    parsed = places._parse(payload, limit=25)
+
+    assert len(parsed["attractions"]) == 1
+    assert parsed["attractions"][0].name == "Attukad Waterfalls"
+    assert parsed["attractions"][0].latitude == 10.2
+    assert parsed["attractions"][0].longitude == 77.1
+
+
 def test_overpass_rejects_unknown_kind():
     with pytest.raises(ValueError):
         places.find_places(10.0, 77.0, "restaurants")

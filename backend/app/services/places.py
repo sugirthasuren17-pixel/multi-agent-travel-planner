@@ -1,4 +1,7 @@
 
+"""Fetches real attractions and lodging from OpenStreetMap."""
+
+import re
 import time
 
 from app.config import settings
@@ -8,18 +11,50 @@ from app.services.geo import haversine_km
 from app.services.http import ServiceError
 
 PLACES_TTL = 7 * 86400
-DOWN_TTL = 300  # after every server fails, do not try again for 5 minutes
+DOWN_TTL = 300
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 
 FILTERS = {
     "attractions": '["tourism"~"^(attraction|viewpoint|museum|gallery|zoo|theme_park)$"]["name"]',
     "lodging": '["tourism"~"^(hotel|hostel|guest_house|apartment|motel)$"]["name"]',
 }
+
 LODGING_TYPES = {"hotel", "hostel", "guest_house", "apartment", "motel"}
+
 GENERIC_NAMES = {
-    "viewpoint", "waterfall", "museum", "hotel", "resort",
-    "tea plantation", "tourist attraction", "attraction",
+    "viewpoint",
+    "waterfall",
+    "museum",
+    "hotel",
+    "resort",
+    "tea plantation",
+    "tourist attraction",
+    "attraction",
+    "road",
+    "national park road",
+    "tourist road",
 }
+
+ROAD_NAME_PATTERN = re.compile(
+    r"\b(road|highway|street|lane|bypass|junction|route)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_valid_attraction_name(name: str) -> bool:
+    """Reject empty, generic and road-related attraction names."""
+    cleaned = " ".join(name.lower().strip().split())
+
+    if not cleaned or cleaned in GENERIC_NAMES:
+        return False
+
+    if ROAD_NAME_PATTERN.search(cleaned):
+        return False
+
+    if len(cleaned) < 3:
+        return False
+
+    return True
 
 
 def _servers() -> list[str]:
@@ -27,37 +62,60 @@ def _servers() -> list[str]:
 
 
 def _build_query(lat: float, lon: float, radius_m: int, limit: int) -> str:
-    """One request for both kinds. Only nodes and ways (relations are slow and often cause timeouts)."""
+    """One request for both kinds. Only nodes and ways."""
     area = f"(around:{radius_m},{lat},{lon})"
     blocks = []
+
     for name, tag_filter in FILTERS.items():
-        blocks.append(f"(node{tag_filter}{area};way{tag_filter}{area};)->.{name[:1]};")
-    outputs = "".join(f".{name[:1]} out center {limit};" for name in FILTERS)
+        blocks.append(
+            f"(node{tag_filter}{area};way{tag_filter}{area};)->.{name[:1]};"
+        )
+
+    outputs = "".join(
+        f".{name[:1]} out center {limit};" for name in FILTERS
+    )
+
     return "[out:json][timeout:20];" + "".join(blocks) + outputs
 
 
 def _parse(data: dict, limit: int) -> dict[str, list[Place]]:
-    result: dict[str, list[Place]] = {"attractions": [], "lodging": []}
-    seen: dict[str, set[str]] = {"attractions": set(), "lodging": set()}
+    result: dict[str, list[Place]] = {
+        "attractions": [],
+        "lodging": [],
+    }
+
+    seen: dict[str, set[str]] = {
+        "attractions": set(),
+        "lodging": set(),
+    }
 
     for element in data.get("elements", []):
         tags = element.get("tags", {})
         name = tags.get("name")
         point = element if "lat" in element else element.get("center", {})
 
-        if not name or "lat" not in point:
+        if not name or "lat" not in point or "lon" not in point:
             continue
 
-        kind = "lodging" if tags.get("tourism") in LODGING_TYPES else "attractions"
+        kind = (
+            "lodging"
+            if tags.get("tourism") in LODGING_TYPES
+            else "attractions"
+        )
 
-        if name.lower() in seen[kind] or len(result[kind]) >= limit:
+        if kind == "attractions" and not _is_valid_attraction_name(name):
             continue
 
-        seen[kind].add(name.lower())
+        normalised_name = " ".join(name.lower().split())
+
+        if normalised_name in seen[kind] or len(result[kind]) >= limit:
+            continue
+
+        seen[kind].add(normalised_name)
 
         result[kind].append(
             Place(
-                name=name,
+                name=name.strip(),
                 category=tags.get("tourism") or tags.get("historic") or "place",
                 latitude=point["lat"],
                 longitude=point["lon"],
@@ -73,7 +131,7 @@ def _nominatim_fallback(
     radius_m: int,
     limit: int,
 ) -> dict[str, list[Place]]:
-    """Best-effort coordinate lookup via Nominatim, strictly filtered to the destination area."""
+    """Best-effort coordinate lookup via Nominatim."""
     headers = {
         "User-Agent": f"TravelPlannerStudentProject/0.1 ({settings.app_contact})"
     }
@@ -100,17 +158,18 @@ def _nominatim_fallback(
         "attractions": [],
         "lodging": [],
     }
-    # Nominatim is a best-effort fallback. Bound its total work so a slow
-    # public geocoder cannot hold the entire trip-planning workflow indefinitely.
-    deadline = time.monotonic() + 15.0
 
     seen: dict[str, set[str]] = {
         "attractions": set(),
         "lodging": set(),
     }
 
+    # Bound total fallback work so a slow public geocoder
+    # cannot hold the trip-planning workflow indefinitely.
+    deadline = time.monotonic() + 15.0
+
     for kind, query_list in queries_by_kind.items():
-        for q, category in query_list:
+        for query, category in query_list:
             if len(result[kind]) >= limit or time.monotonic() >= deadline:
                 break
 
@@ -123,7 +182,7 @@ def _nominatim_fallback(
                     timeout=5.0,
                     retries=1,
                     params={
-                        "q": q,
+                        "q": query,
                         "format": "jsonv2",
                         "limit": min(limit, 10),
                         "viewbox": viewbox,
@@ -141,22 +200,26 @@ def _nominatim_fallback(
                     item.get("display_name") or ""
                 ).split(",")[0].strip()
 
-                lat_s, lon_s = item.get("lat"), item.get("lon")
+                lat_s = item.get("lat")
+                lon_s = item.get("lon")
 
                 if not raw_name or lat_s is None or lon_s is None:
                     continue
 
-                lower_name = raw_name.lower()
+                if kind == "attractions" and not _is_valid_attraction_name(raw_name):
+                    continue
+
+                lower_name = " ".join(raw_name.lower().split())
 
                 if (
-                    lower_name in GENERIC_NAMES
-                    or lower_name in seen[kind]
+                    lower_name in seen[kind]
                     or len(result[kind]) >= limit
                 ):
                     continue
 
                 try:
-                    p_lat, p_lon = float(lat_s), float(lon_s)
+                    p_lat = float(lat_s)
+                    p_lon = float(lon_s)
                 except (TypeError, ValueError):
                     continue
 
@@ -183,7 +246,7 @@ def find_all_places(
     radius_m: int = 8000,
     limit: int = 25,
 ) -> dict[str, list[Place]]:
-    """Get attractions and lodging from Overpass, with a Nominatim fallback."""
+    """Get attractions and lodging from Overpass, with Nominatim fallback."""
 
     key = f"{lat:.3f},{lon:.3f},{radius_m},{limit}"
 
