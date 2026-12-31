@@ -1,3 +1,4 @@
+
 """Phase 8: comparison, explanations, plan edits, option choices, request changes and the chat assistant."""
 from datetime import date, timedelta
 
@@ -119,7 +120,68 @@ def test_comparison_with_one_destination_says_so(run, monkeypatch):
     state, _ = run(make_request())
     monkeypatch.setattr(compare, "geocode", lambda q: None)
     result = compare_destinations(state)
-    assert len(result.rows) == 1 and any("nothing to compare" in n for n in result.notes)
+
+    assert len(result.rows) == 1
+    assert any("nothing to compare" in n for n in result.notes)
+
+
+def test_fallback_destination_is_not_named_best_overall_fit(run, monkeypatch):
+    state, _ = run(make_request())
+
+    fallback = state["destinations"][0].model_copy(
+        update={
+            "data_quality": "fallback",
+            "suitability_score": 0,
+        }
+    )
+    state["destinations"] = [fallback]
+
+    monkeypatch.setattr(compare, "geocode", lambda q: None)
+
+    result = compare_destinations(state)
+
+    assert result.rows[0].data_quality == "fallback"
+    assert not any(
+        "Best overall fit" in highlight
+        for highlight in result.highlights
+    )
+
+
+def test_evaluated_destination_beats_higher_scoring_fallback(run, monkeypatch):
+    state, _ = run(make_request())
+
+    evaluated = state["destinations"][0].model_copy(
+        update={
+            "name": "Evaluated Destination",
+            "data_quality": "verified",
+            "suitability_score": 7,
+        }
+    )
+
+    fallback = state["destinations"][0].model_copy(
+        update={
+            "name": "Fallback Destination",
+            "data_quality": "fallback",
+            "suitability_score": 10,
+        }
+    )
+
+    state["destinations"] = [fallback, evaluated]
+
+    monkeypatch.setattr(compare, "geocode", lambda q: None)
+
+    result = compare_destinations(state)
+
+    assert any(
+        "Best overall fit: Evaluated Destination (7/10)"
+        in highlight
+        for highlight in result.highlights
+    )
+    assert not any(
+        "Best overall fit: Fallback Destination"
+        in highlight
+        for highlight in result.highlights
+    )
 
 
 # ---------- edit the itinerary ----------

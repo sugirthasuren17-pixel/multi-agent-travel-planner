@@ -31,29 +31,63 @@ def compare_destinations(state: dict) -> DestinationComparison:
             data_quality=d.data_quality,
         ))
 
+
     cur = req.currency
     highlights: list[str] = []
+
     if rows:
-        best = max(rows, key=lambda r: r.suitability_score)
-        highlights.append(f"Best overall fit: {best.name} ({best.suitability_score}/10).")
+        evaluated = [r for r in rows if r.data_quality != "fallback"]
+
+        if evaluated:
+            best = max(evaluated, key=lambda r: r.suitability_score)
+            highlights.append(
+                f"Best overall fit: {best.name} ({best.suitability_score}/10)."
+            )
+
         priced = [r for r in rows if r.daily_cost_per_person > 0]
         if len(priced) > 1:
             cheapest = min(priced, key=lambda r: r.daily_cost_per_person)
-            highlights.append(f"Cheapest day to day: {cheapest.name}, about {cheapest.daily_cost_per_person:,.0f} {cur} per person per day (AI estimate).")
+            highlights.append(
+                f"Cheapest day to day: {cheapest.name}, about "
+                f"{cheapest.daily_cost_per_person:,.0f} {cur} per person per day (AI estimate)."
+            )
+
         near = [r for r in rows if r.distance_km is not None]
         if len(near) > 1:
             closest = min(near, key=lambda r: r.distance_km)
-            highlights.append(f"Closest to {req.origin}: {closest.name}, about {closest.distance_km:,.0f} km by road.")
+            highlights.append(
+                f"Closest to {req.origin}: {closest.name}, about "
+                f"{closest.distance_km:,.0f} km by road."
+            )
+
         wet = [r for r in rows if r.total_rain_mm is not None]
         if len(wet) > 1:
             driest = min(wet, key=lambda r: r.total_rain_mm)
-            highlights.append(f"Driest during your dates: {driest.name}, about {driest.total_rain_mm:g} mm of rain.")
+            highlights.append(
+                f"Driest during your dates: {driest.name}, about "
+                f"{driest.total_rain_mm:g} mm of rain."
+            )
+
         if selected:
             highlights.append(f"Your plan is for {selected.name}.")
 
-    notes = ["Daily costs cover food, local transport and activities, not accommodation or the journey. They are AI estimates."]
+    notes = [
+        "Daily costs cover food, local transport and activities, not accommodation or the journey. They are AI estimates."
+    ]
+
     if any(r.weather_quality == "historical_estimate" for r in rows):
-        notes.append("Some weather figures are past conditions for the same dates, not a forecast.")
+        notes.append(
+            "Some weather figures are past conditions for the same dates, not a forecast."
+        )
+
     if len(rows) < 2:
-        notes.append("Only one destination was researched, so there is nothing to compare yet.")
-    return DestinationComparison(currency=cur, rows=rows, highlights=highlights, notes=notes)
+        notes.append(
+            "Only one destination was researched, so there is nothing to compare yet."
+        )
+
+    return DestinationComparison(
+        currency=cur,
+        rows=rows,
+        highlights=highlights,
+        notes=notes,
+    )
