@@ -6,6 +6,7 @@ from itertools import permutations, product
 
 from app.schemas.trip import Activity, ItineraryDay, Place
 from app.services.geo import haversine_km
+from app.services.routing import get_route
 
 SLOT_ORDER = {"morning": 0, "afternoon": 1, "evening": 2}
 CITY_SPEED_KMH = 25
@@ -115,11 +116,12 @@ def _optimise_order(day: ItineraryDay) -> float:
 
 
 def _recompute_travel(day: ItineraryDay) -> None:
+    """Use an OSRM driving route for each mapped consecutive pair; retain estimates as fallback."""
     for prev, current in zip(day.activities, day.activities[1:]):
         if _has_coords(prev) and _has_coords(current):
-            km = haversine_km(prev.latitude, prev.longitude, current.latitude, current.longitude)
-            current.travel_minutes_from_previous = travel_minutes(km)
-            current.travel_source = "computed-from-osm-coordinates"
+            route = get_route(prev.latitude, prev.longitude, current.latitude, current.longitude)
+            current.travel_minutes_from_previous = max(0, round(route.duration_hours * 60))
+            current.travel_source = route.source
 
 
 def enrich_itinerary(days: list[ItineraryDay], places: list[Place]) -> dict:
