@@ -1,3 +1,4 @@
+
 import time
 
 from app.agents.common import log_entry
@@ -24,18 +25,46 @@ def transport_agent(state: TripState) -> dict:
     started = time.monotonic()
     req = state["request"]
     dest = state["selected_destination"]
+
     feedback = state.get("feedback", {}).get("transport", [])
-    logs = [log_entry(NAME, "started", f"Comparing transport from {req.origin} to {dest.name}")]
+
+    logs = [
+        log_entry(
+            NAME,
+            "started",
+            f"Comparing transport from {req.origin} to {dest.name}",
+        )
+    ]
 
     distance_text = "unknown"
     road_route = None
+
     origin_geo = geocode(req.origin)
-    if origin_geo and dest.latitude is not None and dest.longitude is not None:
-        km = haversine_km(origin_geo["latitude"], origin_geo["longitude"], dest.latitude, dest.longitude)
-        road_route = get_route(origin_geo["latitude"], origin_geo["longitude"], dest.latitude, dest.longitude)
+
+    if (
+        origin_geo
+        and dest.latitude is not None
+        and dest.longitude is not None
+    ):
+        km = haversine_km(
+            origin_geo["latitude"],
+            origin_geo["longitude"],
+            dest.latitude,
+            dest.longitude,
+        )
+
+        road_route = get_route(
+            origin_geo["latitude"],
+            origin_geo["longitude"],
+            dest.latitude,
+            dest.longitude,
+        )
+
         distance_text = (
-            f"about {km:,.0f} km in a straight line; by road about {road_route.distance_km:,.0f} km "
-            f"and {road_route.duration_hours:.1f} hours of driving ({road_route.data_quality}: {road_route.note})"
+            f"about {km:,.0f} km in a straight line; "
+            f"by road about {road_route.distance_km:,.0f} km "
+            f"and {road_route.duration_hours:.1f} hours of driving "
+            f"({road_route.data_quality}: {road_route.note})"
         )
 
     prompt = f"""Origin: {req.origin}
@@ -47,28 +76,96 @@ Transport preference: {req.transport_pref}
 Total trip budget: {req.budget:,.0f} {req.currency}
 Special requirements: {req.special_requirements or "none"}
 """
+
     if feedback:
-        prompt += "\nCritic feedback to fix in this revision:\n" + "\n".join(f"- {m}" for m in feedback)
-        logs.append(log_entry(NAME, "started", "Revising transport options after Critic feedback"))
-    prompt += "\nAlso give short advice on getting around locally at the destination."
+        prompt += (
+            "\nCritic feedback to fix in this revision:\n"
+            + "\n".join(f"- {message}" for message in feedback)
+        )
+
+        logs.append(
+            log_entry(
+                NAME,
+                "started",
+                "Revising transport options after Critic feedback",
+            )
+        )
+
+    prompt += (
+        "\nAlso give short advice on getting around locally "
+        "at the destination."
+    )
 
     try:
-        research = generate_structured(prompt, TransportResearch, system=SYSTEM)
-        options = []
-        for o in research.options[:3]:
-            o.duration_hours = max(0.0, o.duration_hours)
-            o.cost_per_person_round_trip = max(0.0, o.cost_per_person_round_trip)
-            options.append(TransportOption(**o.model_dump()))
-        if not options:
-            raise GeminiError("Gemini returned no transport options")
-    except GeminiError as exc:
-        logs.append(log_entry(NAME, "failed", f"Transport research unavailable: {exc}", "gemini", started))
-        return {"transport_options": [], "selected_transport_index": 0, "road_route": road_route, "agent_log": logs}
+        research = generate_structured(
+            prompt,
+            TransportResearch,
+            system=SYSTEM,
+        )
 
-    logs.append(log_entry(NAME, "completed", f"Compared {len(options)} option(s), best fit: {options[0].mode}", "gemini + openstreetmap + osrm", started))
+        options = []
+
+        for option in research.options[:3]:
+            option.duration_hours = max(
+                0.0,
+                option.duration_hours,
+            )
+            option.cost_per_person_round_trip = max(
+                0.0,
+                option.cost_per_person_round_trip,
+            )
+
+            options.append(
+                TransportOption(**option.model_dump())
+            )
+
+        if not options:
+            raise GeminiError(
+                "Gemini returned no transport options"
+            )
+
+    except GeminiError as exc:
+        logs.append(
+            log_entry(
+                NAME,
+                "failed",
+                f"Transport research unavailable: {exc}",
+                "gemini",
+                started,
+            )
+        )
+
+        result = {
+            "transport_options": [],
+            "transport_notes": "",
+            "selected_transport_index": 0,
+            "agent_log": logs,
+        }
+
+        if road_route is not None:
+            result["road_route"] = road_route
+
+        return result
+
+    logs.append(
+        log_entry(
+            NAME,
+            "completed",
+            (
+                f"Compared {len(options)} option(s), "
+                f"best fit: {options[0].mode}"
+            ),
+            "gemini + openstreetmap + osrm",
+            started,
+        )
+    )
+
     return {
         "transport_options": options,
-        "transport_notes": f"{research.reasoning} Local travel: {research.local_transport_advice}",
+        "transport_notes": (
+            f"{research.reasoning} "
+            f"Local travel: {research.local_transport_advice}"
+        ),
         "selected_transport_index": 0,
         "road_route": road_route,
         "agent_log": logs,

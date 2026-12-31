@@ -1,3 +1,4 @@
+
 import time
 from datetime import date, timedelta
 
@@ -36,48 +37,87 @@ def weather_by_date(state: TripState, destination: str) -> dict:
 
 def clean_suggestion(suggestion: DaySuggestion) -> DaySuggestion:
     """Guards against bad numbers from the AI."""
-    for a in suggestion.activities:
-        a.cost_per_person = max(0.0, a.cost_per_person)
-        a.duration_hours = max(0.0, a.duration_hours)
-        a.travel_minutes_from_previous = max(0, a.travel_minutes_from_previous)
-    suggestion.food_cost_per_person = max(0.0, suggestion.food_cost_per_person)
-    suggestion.local_transport_cost_total = max(0.0, suggestion.local_transport_cost_total)
+    for activity in suggestion.activities:
+        activity.cost_per_person = max(0.0, activity.cost_per_person)
+        activity.duration_hours = max(0.0, activity.duration_hours)
+        activity.travel_minutes_from_previous = max(
+            0, activity.travel_minutes_from_previous
+        )
+
+    suggestion.food_cost_per_person = max(
+        0.0, suggestion.food_cost_per_person
+    )
+    suggestion.local_transport_cost_total = max(
+        0.0, suggestion.local_transport_cost_total
+    )
     return suggestion
 
 
-def to_day(suggestion: DaySuggestion, day_number: int, day_date: date, weather: dict) -> ItineraryDay:
+def to_day(
+    suggestion: DaySuggestion,
+    day_number: int,
+    day_date: date,
+    weather: dict,
+) -> ItineraryDay:
     suggestion = clean_suggestion(suggestion)
     suggestion.day_number = day_number
+
     w = weather.get(day_date)
     note = f"{w.condition}, {w.rain_mm} mm rain" if w else ""
-    return ItineraryDay(**suggestion.model_dump(), day_date=day_date, weather_note=note)
+
+    return ItineraryDay(
+        **suggestion.model_dump(),
+        day_date=day_date,
+        weather_note=note,
+    )
 
 
 def itinerary_agent(state: TripState) -> dict:
     started = time.monotonic()
     req = state["request"]
     dest = state["selected_destination"]
+
     feedback = state.get("feedback", {}).get("itinerary", [])
     transports = state.get("transport_options", [])
     stays = state.get("stay_options", [])
     attractions = state.get("places", {}).get("attractions", [])
-    logs = [log_entry(NAME, "started", f"Planning {req.duration_days} day(s) in {dest.name}")]
+
+    logs = [
+        log_entry(
+            NAME,
+            "started",
+            f"Planning {req.duration_days} day(s) in {dest.name}",
+        )
+    ]
 
     allowance = flexible_allowance(req, transports, stays)
-    per_person_per_day = allowance / (req.travellers * req.duration_days)
+    per_person_per_day = allowance / (
+        req.travellers * req.duration_days
+    )
     weather = weather_by_date(state, dest.name)
 
     weather_lines = []
     for day_index in range(req.duration_days):
         day = req.start_date + timedelta(days=day_index)
         w = weather.get(day)
-        if w:
-            weather_lines.append(f"Day {day_index + 1} ({day}): {w.condition}, high {w.temp_max_c}°C, rain {w.rain_mm} mm")
 
-    real = [p.name for p in attractions][:15]
+        if w:
+            weather_lines.append(
+                f"Day {day_index + 1} ({day}): "
+                f"{w.condition}, high {w.temp_max_c}°C, "
+                f"rain {w.rain_mm} mm"
+            )
+
+    real = [place.name for place in attractions][:15]
     places_line = ", ".join(real) if real else "none available"
 
-    arrival = f"{transports[0].duration_hours:.1f} hours travel by {transports[0].mode}" if transports else "unknown travel time"
+    arrival = (
+        f"{transports[0].duration_hours:.1f} hours travel "
+        f"by {transports[0].mode}"
+        if transports
+        else "unknown travel time"
+    )
+
     prompt = f"""Destination: {dest.name}, {dest.country}
 Days: {req.duration_days} (starting {req.start_date})
 Travellers: {req.travellers}
@@ -94,24 +134,80 @@ Spending limit: food + activities + local transport together must stay under
 {allowance:,.0f} {req.currency} for all {req.travellers} traveller(s),
 roughly {per_person_per_day:,.0f} {req.currency} per person per day.
 """
+
     if feedback:
-        prompt += "\nCritic feedback to fix in this revision:\n" + "\n".join(f"- {m}" for m in feedback)
-        logs.append(log_entry(NAME, "started", "Revising the itinerary after Critic feedback"))
+        prompt += (
+            "\nCritic feedback to fix in this revision:\n"
+            + "\n".join(f"- {message}" for message in feedback)
+        )
+        logs.append(
+            log_entry(
+                NAME,
+                "started",
+                "Revising the itinerary after Critic feedback",
+            )
+        )
 
     try:
-        plan = generate_structured(prompt, ItineraryPlan, system=SYSTEM)
+        plan = generate_structured(
+            prompt,
+            ItineraryPlan,
+            system=SYSTEM,
+        )
     except GeminiError as exc:
-        logs.append(log_entry(NAME, "failed", f"Itinerary generation failed: {exc}", "gemini", started))
-        return {"itinerary": [], "agent_log": logs}
+        logs.append(
+            log_entry(
+                NAME,
+                "failed",
+                f"Itinerary generation failed: {exc}",
+                "gemini",
+                started,
+            )
+        )
+        return {
+            "itinerary": [],
+            "itinerary_notes": "",
+            "agent_log": logs,
+        }
 
     days = [
-        to_day(suggestion, i + 1, req.start_date + timedelta(days=i), weather)
-        for i, suggestion in enumerate(plan.days[: req.duration_days])
+        to_day(
+            suggestion,
+            i + 1,
+            req.start_date + timedelta(days=i),
+            weather,
+        )
+        for i, suggestion in enumerate(
+            plan.days[: req.duration_days]
+        )
     ]
 
     stats = enrich_itinerary(days, attractions)
-    message = f"Built {len(days)} day(s) with {stats['activities']} activities; {stats['matched']} matched to real OpenStreetMap places"
+
+    message = (
+        f"Built {len(days)} day(s) with "
+        f"{stats['activities']} activities; "
+        f"{stats['matched']} matched to real OpenStreetMap places"
+    )
+
     if stats["days_reordered"]:
-        message += f"; reordered {stats['days_reordered']} day(s) to save about {stats['km_saved']} km"
-    logs.append(log_entry(NAME, "completed", message, "gemini + openstreetmap", started))
-    return {"itinerary": days, "itinerary_notes": plan.notes, "agent_log": logs}
+        message += (
+            f"; reordered {stats['days_reordered']} day(s) "
+            f"to save about {stats['km_saved']} km"
+        )
+
+    logs.append(
+        log_entry(
+            NAME,
+            "completed",
+            message,
+            "gemini + openstreetmap",
+            started,
+        )
+    )
+
+    return {
+        "itinerary": days,
+        "itinerary_notes": plan.notes,
+        "agent_log": logs,
+    }
