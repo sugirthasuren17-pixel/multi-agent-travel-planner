@@ -12,6 +12,7 @@ from app.schemas.trip import Activity, DaySuggestion, ItineraryDay, Place, StayO
 from app.services import plan_store
 from app.services.gemini import GeminiError
 from app.services.itinerary_geo import enrich_itinerary, match_place, travel_minutes
+from app.schemas.trip import RouteResult
 from app.services.scenarios import build_scenarios, daily_costs, top_costs, what_if_savings
 
 from test_workflow import FakeGemini, activity, make_request, run  # noqa: F401  (run is a fixture)
@@ -49,19 +50,24 @@ def test_travel_minutes_has_a_floor_and_grows_with_distance():
 
 
 # ---------- geography ----------
-def test_enrich_reorders_inside_a_slot_and_computes_travel():
+def test_enrich_reorders_inside_a_slot_and_computes_travel(monkeypatch):
     places = [place("Alpha", 77.00), place("Bravo", 77.20), place("Charlie", 77.01), place("Delta", 77.02)]
     day = make_day([
         act("Alpha", "morning"), act("Bravo", "morning", travel=99), act("Charlie", "morning", travel=99),
         act("Delta", "afternoon", travel=99),
     ])
+    from app.services import itinerary_geo
+    monkeypatch.setattr(itinerary_geo, "get_route", lambda *args: RouteResult(
+        distance_km=2.4, duration_hours=0.25, source="osrm", data_quality="routed",
+        note="Road route from OSRM.",
+    ))
     stats = enrich_itinerary([day], places)
     titles = [a.title for a in day.activities]
     assert titles == ["Bravo", "Alpha", "Charlie", "Delta"]  # shortest route; Delta stays in the afternoon
     assert stats == {"activities": 4, "matched": 4, "days_reordered": 1, "km_saved": stats["km_saved"]}
     assert stats["km_saved"] > 10
-    assert day.activities[1].travel_source == "computed-from-osm-coordinates"
-    assert day.activities[1].travel_minutes_from_previous != 99  # the AI's guess was replaced
+    assert day.activities[1].travel_source == "osrm"
+    assert day.activities[1].travel_minutes_from_previous == 15  # routed duration replaces the AI guess
 
 
 def test_enrich_never_moves_activities_across_slots():
