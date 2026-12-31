@@ -1,4 +1,4 @@
-
+﻿
 """Tests retries, caching, fallbacks and parsing for every external service, using a fake network."""
 import json
 from datetime import date, timedelta
@@ -483,9 +483,9 @@ def test_explicit_gemini_provider_does_not_switch_to_freellmapi(monkeypatch):
 
 def test_gemini_requires_api_key(monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(settings, "freellmapi_key", "")
     with pytest.raises(gemini.GeminiError, match="not set"):
         gemini.generate_structured("p", Reply)
-
 
 # ---------- places: several servers, one combined request ----------
 def _overpass_payload():
@@ -607,3 +607,4 @@ def test_blank_optional_settings_do_not_crash(monkeypatch):
     monkeypatch.setenv("GEMINI_THINKING_BUDGET", "")
     monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "")
     assert Settings().gemini_thinking_budget is None
+
