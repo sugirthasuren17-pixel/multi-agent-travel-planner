@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Download, Loader2, Map as MapIcon } from "lucide-react";
@@ -136,7 +137,16 @@ export default function TripDashboard() {
                 <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
                   <Stat label="Estimated total" value={money(budget.total_estimated, cur)} />
                   <Stat label="Your budget" value={money(budget.total_budget, cur)} />
-                  <Stat label="Destination fit" value={dest ? `${dest.suitability_score}/10` : "-"} />
+                  <Stat
+                    label="Destination fit"
+                    value={
+                      !dest
+                        ? "-"
+                        : dest.data_quality === "fallback"
+                          ? "Not scored"
+                          : `${dest.suitability_score}/10`
+                    }
+                  />
                   <Stat label="Critic reviews" value={String(plan.critic_history?.length ?? 1)} />
                 </dl>
               )}
@@ -174,7 +184,11 @@ export default function TripDashboard() {
                         {extra.compare.rows.map((r) => (
                           <tr key={r.name} className={`border-t border-white/5 ${r.is_selected ? "text-saffron-400" : ""}`}>
                             <td className="py-2.5 pr-4">{r.name}{r.is_selected && " ★"}</td>
-                            <td className="py-2.5 pr-4 font-mono">{r.suitability_score}/10</td>
+                            <td className="py-2.5 pr-4 font-mono">
+                              {r.data_quality === "fallback"
+                                ? "Not scored"
+                                : `${r.suitability_score}/10`}
+                            </td>
                             <td className="py-2.5 pr-4 font-mono">{money(r.daily_cost_per_person, cur)}</td>
                             <td className="py-2.5 pr-4 font-mono">{r.distance_km != null ? `${Math.round(r.distance_km)} km` : "-"}</td>
                             <td className="py-2.5 pr-4 font-mono">{r.total_rain_mm != null ? `${r.total_rain_mm} mm` : "-"}</td>
