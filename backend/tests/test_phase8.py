@@ -1,4 +1,3 @@
-
 """Phase 8: comparison, explanations, plan edits, option choices, request changes and the chat assistant."""
 from datetime import date, timedelta
 
