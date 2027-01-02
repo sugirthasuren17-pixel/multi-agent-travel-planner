@@ -13,6 +13,28 @@ A dedicated **Travel Critic** evaluates the generated plan and sends issues back
 
 - **Live website:** [Wayfinder – Open application](https://wayfinder-web-s6ns.onrender.com/)
 - **GitHub repository:** [View source code](https://github.com/sugirthasuren17-pixel/multi-agent-travel-planner)
+- ## Application screenshots
+
+### Homepage
+![Wayfinder homepage](docs/screenshots/01-homepage.png)
+
+### Plan your trip
+![Default trip planning](docs/screenshots/02-plan-trip-default.png)
+
+![Kochi trip planning](docs/screenshots/03-plan-trip-kochi.png)
+
+### Destination insights
+![Why this destination](docs/screenshots/04-why-this-destination.png)
+
+![Destination comparison](docs/screenshots/05-destination-comparison.png)
+
+### Trip itinerary and map
+![Generated itinerary](docs/screenshots/06-itinerary.png)
+
+![Interactive trip map](docs/screenshots/07-interactive-trip-map.png)
+
+### Multi-agent execution
+![Agent execution steps](docs/screenshots/08-agent-execution-steps.png)
 
 ## Key features
 
