@@ -22,6 +22,7 @@ A dedicated **Travel Critic** evaluates the generated plan and sends issues back
 ![Default trip planning](docs/screenshots/02-plan-trip-default.png)
 
 ![Kochi trip planning](docs/screenshots/03-plan-trip-kochi.png)
+
 ### Kochi trip overview
 ![Kochi trip overview](docs/screenshots/10-kochi-trip-overview.jpg)
 
