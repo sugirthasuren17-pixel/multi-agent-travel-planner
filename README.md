@@ -1,100 +1,238 @@
-# Wayfinder: Multi-Agent AI Travel Planner
+# Wayfinder – Multi-Agent AI Travel Planner
 
-Wayfinder plans trips with a team of AI agents. You say where you're going, when, and with what budget. A destination researcher, weather analyst, transport and accommodation agents, an itinerary planner and a budget optimiser work on the plan. Then a Travel Critic checks it against explicit rules and sends problems back to the agent responsible, before you see the result.
+Wayfinder is a full-stack AI-powered travel planning application that uses multiple specialized AI agents to research, compare and build personalized travel plans.
 
-Every price and duration is labelled as an estimate. Nothing is booked. The app never makes a booking or payment.
+Users provide their destination preferences, travel dates, starting location, number of travellers and budget. Wayfinder coordinates multiple agents to generate a day-by-day itinerary, estimate expenses, compare travel options and review the final plan.
 
-> **Status:** a working full-stack portfolio project. Deployment steps are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+A dedicated **Travel Critic** evaluates the generated plan and sends issues back to the relevant agents for revision before approval.
 
-## What it does
+> **Project status:** Completed and deployed full-stack portfolio project.  
+> Wayfinder provides travel planning and estimates. It does not make bookings or payments.
 
-- **Plans a trip in the background** while you watch the agents work: each step appears live, with its status and the data source it used.
-- **Builds a day-by-day itinerary** with real places from OpenStreetMap, travel times computed from coordinates, and weather-aware indoor/outdoor choices.
-- **Shows the budget** as charts, with price scenarios (budget, balanced, comfort) and what-if savings.
-- **Explains every decision** in plain language, with the evidence and the rejected options.
-- **Lets you change the plan** by chat ("make day 2 cheaper", "add a boat ride", "compare destinations") or with buttons. Changes can be undone.
-- **Maps the trip** with routes, numbered stops and distances between them.
-- **Keeps your trips** in an account: rename, copy, export as PDF, delete.
+## Live application
 
-## How it's built
+- **Live website:** [Wayfinder – Open application](https://wayfinder-web-s6ns.onrender.com/)
+- **GitHub repository:** [View source code](https://github.com/sugirthasuren17-pixel/multi-agent-travel-planner)
 
-| Layer | Technology |
+## Key features
+
+- **Multi-agent trip planning:** Specialized agents collaborate to research destinations, weather, accommodation, transportation, itinerary and budget.
+- **Destination comparison:** Compare destinations using suitability scores, estimated daily costs, road distances and weather.
+- **Weather-aware itinerary:** Generate day-wise activities with consideration for weather and travel time.
+- **Real-world places:** Uses OpenStreetMap data to identify attractions and map matched itinerary activities.
+- **Transportation comparison:** Compare train, bus and road travel options.
+- **Accommodation options:** View estimated stay options and compare costs.
+- **Budget optimisation:** See expense breakdowns, budget scenarios and potential savings.
+- **Travel Critic:** Reviews the plan, identifies problems and requests revisions from the responsible agents.
+- **Decision explanations:** Understand why destinations, transport and accommodation options were selected.
+- **Interactive trip map:** Explore mapped stops, routes and distances.
+- **PDF export:** Download a structured trip plan.
+- **Trip management:** Create an account, save trips, rename them, reopen them and manage saved plans.
+- **Interactive plan updates:** Modify a plan using the available chat and dashboard controls.
+
+## Technology stack
+
+| Layer | Technologies |
 |---|---|
-| AI and agents | Google Gemini (structured outputs), LangGraph, a rule-based Critic |
-| Real-world data | Open-Meteo (weather), OpenStreetMap via Nominatim and Overpass (places), OSRM (road routes) |
-| Backend | Python, FastAPI, Pydantic, SQLAlchemy, PostgreSQL (SQLite locally) |
-| Frontend | React, Vite, Tailwind CSS, Recharts, Leaflet, Framer Motion |
-| Quality | pytest (112+ tests), Vitest and Testing Library, GitHub Actions CI |
-| Deployment | Docker, Render (API, database and website from one Blueprint) |
+| Frontend | React, Vite, Tailwind CSS |
+| Backend | Python, FastAPI, Pydantic |
+| AI orchestration | LangGraph |
+| AI providers | Google Gemini, FreeLLMAPI-compatible provider |
+| Database | PostgreSQL, SQLite for local development |
+| Mapping | Leaflet, React Leaflet |
+| Places | OpenStreetMap, Nominatim, Overpass |
+| Weather | Open-Meteo |
+| Routing | OSRM |
+| Charts | Recharts |
+| PDF generation | ReportLab |
+| Testing | pytest, Vitest, Testing Library |
+| Deployment | Docker, Render, GitHub Actions |
 
-Architecture, agent details and security model: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The agent graph: [docs/workflow.md](docs/workflow.md).
+## Multi-agent architecture
 
-## Run it on your computer
+Wayfinder uses a coordinated workflow in which specialized agents perform individual tasks and share their results through a central orchestration process.
 
-You need Python 3.12, Node.js 20 or newer, and a Gemini API key from Google AI Studio.
+The main workflow includes:
 
-```bash
-# Backend
-cd backend
-python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env            # then add your GEMINI_API_KEY
-uvicorn app.main:app --reload
+1. **Orchestrator:** Coordinates the planning workflow.
+2. **Destination Research Agent:** Researches and compares destination options.
+3. **Weather Agent:** Retrieves weather information for the travel dates.
+4. **Places Agent:** Finds attractions and relevant places.
+5. **Accommodation Agent:** Researches possible accommodation options.
+6. **Transportation Agent:** Compares transportation options.
+7. **Itinerary Agent:** Builds the day-wise travel schedule.
+8. **Budget Agent:** Calculates estimated expenses and budget scenarios.
+9. **Travel Critic:** Reviews the plan and requests revisions when necessary.
 
-# Frontend (in a second terminal)
-cd frontend
-npm install
-npm run dev
-```
+The workflow can revisit an agent when the Travel Critic identifies an issue.
 
-Open http://localhost:5173, create an account, and plan a trip.
-
-## Tests
-
-```bash
-cd backend && python -m pytest -q          # unit, workflow, end-to-end, privacy and PDF tests
-cd frontend && npx vitest run              # components, pages, sign-in and routing
-```
-
-The tests use fake AI and network responses, so they run without a key or internet. `backend/smoke_test.py` checks a running backend against the real services. See [docs/TESTING.md](docs/TESTING.md).
+For more details, see:
+- [Architecture documentation](docs/ARCHITECTURE.md)
+- [Agent workflow](docs/workflow.md)
 
 ## Project structure
 
+```text
+multi-agent-travel-planner/
+│
+├── backend/
+│   ├── app/
+│   │   ├── agents/
+│   │   ├── graph/
+│   │   ├── services/
+│   │   ├── api/
+│   │   └── db/
+│   ├── tests/
+│   ├── requirements.txt
+│   └── .env.example
+│
+├── frontend/
+│   ├── src/
+│   │   ├── pages/
+│   │   └── components/
+│   ├── tests/
+│   └── package.json
+│
+├── docs/
+├── render.yaml
+└── README.md
 ```
-backend/
-  app/
-    agents/       the eight agents (one file each)
-    graph/        LangGraph workflow, replanning, chat controller
-    services/     Gemini, weather, routing, places, storage, PDF, auth
-    api/          HTTP routes: accounts, trips, jobs
-    db/           database tables and connection
-  tests/          pytest suite
-frontend/
-  src/pages/      planning form, live run, dashboard, My trips, map, sign-in
-  src/components/ agent room, budget charts, chat, itinerary, map
-  tests/          Vitest suite
-docs/             architecture, deployment, testing, agent workflow diagram
-render.yaml       one-click deployment blueprint
+
+## Run locally
+
+### Prerequisites
+
+- Python 3.12 or newer
+- Node.js 20 or newer
+- npm
+- A Google Gemini API key, or credentials for a compatible AI provider
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/sugirthasuren17-pixel/multi-agent-travel-planner.git
+
+cd multi-agent-travel-planner
 ```
 
-## Honest limitations
+### 2. Set up the backend
 
-- **Estimates, not bookings.** Prices and durations come from AI general knowledge. Hotel availability and live fares are not checked.
-- **Free AI tier.** Planning can take 1 to 3 minutes and can hit quota limits. The app says so instead of failing silently.
-- **Sign-in is basic.** There's no email verification, password reset, or limit on sign-in attempts yet. These are the next things to add before wider use.
-- **Live progress is in memory.** A server restart during planning loses that job (the saved trips remain).
-- **Map and place data depend on public servers,** which are sometimes slow. The app falls back to labelled estimates.
-- **Single region.** Places, weather and routing work anywhere, but the planner's prompts and cost guidance were tuned mainly for India.
+```powershell
+cd backend
 
-## What I'd build next
+python -m venv .venv
 
-- Sign-in hardening: email verification, password reset, and rate limiting.
-- Sharing a trip read-only with a link.
-- Real hotel and fare data through licensed providers, with live availability.
-- Background worker queue so planning survives restarts.
+.venv\Scripts\Activate.ps1
+
+pip install -r requirements.txt
+
+Copy-Item .env.example .env
+```
+
+Add your API credentials and configuration to `backend/.env`.
+
+Example configuration:
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+LLM_PROVIDER=auto
+
+# Optional OpenAI-compatible provider
+FREELLMAPI_KEY=
+FREELLMAPI_BASE_URL=https://freellmapi.com/v1
+FREELLMAPI_MODEL=
+
+# Local development database
+DATABASE_URL=sqlite:///./travel.db
+```
+
+Keep your API keys and secret values private. Never commit `.env` files to GitHub.
+
+Start the backend:
+
+```powershell
+uvicorn app.main:app --reload
+```
+
+### 3. Set up the frontend
+
+Open another terminal:
+
+```powershell
+cd frontend
+
+npm install
+
+npm run dev
+```
+
+Open the local application at:
+
+`http://localhost:5173`
+
+## Testing
+
+### Backend
+
+Run from the backend directory:
+
+```powershell
+python -m pytest -v
+```
+
+The backend suite has successfully collected 128 tests in the completed project verification.
+
+### Frontend
+
+Run from the frontend directory:
+
+```powershell
+npx vitest run
+```
+
+The tests cover frontend components, pages and application workflows.
+
+## Deployment
+
+Wayfinder is deployed using Render.
+
+The deployment architecture includes:
+
+- FastAPI backend service
+- React frontend static site
+- PostgreSQL database
+
+The repository includes `render.yaml` for the Render Blueprint configuration.
+
+See [Deployment documentation](docs/DEPLOYMENT.md) for setup details.
+
+## Limitations
+
+- **Estimated information:** Travel costs, fares and accommodation prices are estimates, not guaranteed live prices.
+- **No bookings:** The application does not reserve hotels, purchase tickets or process payments.
+- **AI availability:** External AI providers can experience timeouts, rate limits or quota restrictions.
+- **Place matching:** Not every generated itinerary activity will match an available OpenStreetMap location.
+- **External services:** Weather, mapping and routing depend on external public services.
+- **Planning persistence:** Active planning progress is held in memory and may be lost if the backend restarts during a job.
+- **Security:** Account functionality is implemented, but additional hardening such as password recovery and email verification would be needed before wider production use.
+
+## Future improvements
+
+- Integration with licensed hotel and transportation providers for live availability and pricing.
+- Email verification and password recovery.
+- Background job processing for more resilient planning.
+- Shareable trip links.
+- Improved place matching and map marker interactions.
 
 ## Author
 
-Sugirtha S. AI and Data Science, SRM TRP Engineering College.
+**Sugirtha S.**
+
+B.Tech – Artificial Intelligence and Data Science  
+SRM TRP Engineering College
+
 [LinkedIn](https://linkedin.com/in/sugirthas-3676a337b)
+
+---
+
+*Wayfinder – Plan smarter. Travel better.*
