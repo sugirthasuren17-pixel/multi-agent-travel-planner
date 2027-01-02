@@ -13,7 +13,7 @@ A dedicated **Travel Critic** evaluates the generated plan and sends issues back
 
 - **Live website:** [Wayfinder – Open application](https://wayfinder-web-s6ns.onrender.com/)
 - **GitHub repository:** [View source code](https://github.com/sugirthasuren17-pixel/multi-agent-travel-planner)
-- ## Application screenshots
+## Application screenshots
 
 ### Homepage
 ![Wayfinder homepage](docs/screenshots/01-homepage.png)
