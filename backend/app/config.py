@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     freellmapi_key: str = ""
     freellmapi_base_url: str = "https://freellmapi.com/v1"
     freellmapi_model: str = ""
+    freellmapi_min_interval_seconds: float = 13.0
     llm_provider: str = "auto"  # auto | freellmapi | gemini
 
     # Database. Use postgresql://... in production.
